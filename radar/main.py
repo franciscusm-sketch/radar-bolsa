@@ -105,6 +105,12 @@ def main():
     # ya puede traer una fila de hoy, a medias, para algunas acciones.
     print("Últimas filas:", {d.strftime("%Y-%m-%d"): int(n) for d, n in p["Close"].tail(3).notna().sum(axis=1).items()})
     p = {k: v.reindex(spy.index) for k, v in p.items()}
+    q = uni[uni.q_fecha == fecha]
+    faltan = [t for t in p["Close"].columns[p["Close"].iloc[-1].isna()] if t in q.index]
+    for k in p:
+        p[k] = p[k].astype(float)
+        p[k].loc[p[k].index[-1], faltan] = pd.to_numeric(q.loc[faltan, "q_" + k]).values
+    print(f"Última sesión completada con la cotización en {len(faltan)} acciones")
     if p["Close"].iloc[-1].notna().mean() < .8:
         raise RuntimeError("Faltan los precios de la última sesión en muchas acciones")
     f, actividad = notas.acciones(p)

@@ -53,15 +53,22 @@ def mercado(cfg) -> pd.DataFrame:
         raise RuntimeError(f"El buscador de Yahoo solo ha devuelto {len(filas)} acciones")
     t = pd.DataFrame(filas).drop_duplicates("symbol").set_index("symbol")
     t = t.reindex(columns=["longName", "shortName", "quoteType", "marketCap", "regularMarketPrice",
-                           "averageDailyVolume3Month", "earningsTimestampStart", "earningsTimestamp"])
+                           "averageDailyVolume3Month", "regularMarketDayHigh", "regularMarketDayLow",
+                           "regularMarketVolume", "regularMarketTime", "earningsTimestampStart", "earningsTimestamp"])
     t["nombre"] = t.longName.fillna(t.shortName).fillna("").astype(str)
     t["dinero"] = t.regularMarketPrice * t.averageDailyVolume3Month
     f = pd.to_numeric(t.earningsTimestampStart.fillna(t.earningsTimestamp), errors="coerce")
     t["resultados"] = pd.to_datetime(f, unit="s", utc=True).dt.tz_convert("America/New_York").dt.strftime("%Y-%m-%d")
+    # Última sesión según la cotización, para completar el histórico si va con retraso.
+    t["q_fecha"] = pd.to_datetime(pd.to_numeric(t.regularMarketTime, errors="coerce"), unit="s", utc=True
+                                  ).dt.tz_convert("America/New_York").dt.strftime("%Y-%m-%d")
+    t = t.rename(columns={"regularMarketPrice": "q_Close", "regularMarketDayHigh": "q_High",
+                          "regularMarketDayLow": "q_Low", "regularMarketVolume": "q_Volume"})
     t["sector"], t["cap"] = "", t.marketCap
     ok = (t.quoteType == "EQUITY") & (t.dinero >= cfg["dinero_negociado_minimo"]) & ~t.nombre.str.contains(NO_ACCION)
     print(f"Mercado: Yahoo dice {total}, recibidas {len(filas)}, pasan el filtro grueso {ok.sum()}")
-    return t[ok].sort_values("dinero", ascending=False)[["nombre", "sector", "cap", "dinero", "resultados"]]
+    return t[ok].sort_values("dinero", ascending=False)[[
+        "nombre", "sector", "cap", "dinero", "resultados", "q_fecha", "q_Close", "q_High", "q_Low", "q_Volume"]]
 
 
 def precios(tickers, lote=100):
