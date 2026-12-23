@@ -4,24 +4,8 @@ import time
 from datetime import date
 
 import pandas as pd
-import requests
 
-UA = {"User-Agent": "radar-bolsa/1.0 (uso personal)", "Accept": "application/json"}
 NO_ACCION = re.compile(r"warrant|\bunits?\b|preferred|\brights?\b|notes due|depositary shares each|%", re.I)
-
-
-def _json(url, intentos=3, **kw):
-    for i in range(intentos):
-        try:
-            r = requests.get(url, headers=UA, timeout=30, **kw)
-            if r.status_code in (403, 404):
-                return None
-            r.raise_for_status()
-            return r.json()
-        except (requests.RequestException, ValueError) as e:
-            print(f"  reintento {i + 1}: {url.split('?')[0]} -> {type(e).__name__}")
-            time.sleep(3 * (i + 1))
-    return None
 
 
 def mercado(cfg) -> pd.DataFrame:
@@ -103,39 +87,52 @@ def precios(tickers, lote=100):
     return {k: d[k] for k in ("Close", "High", "Low", "Volume")}
 
 
-OCC = re.compile(r"^(.+?)(\d{6})([CP])(\d{8})$")
+def _elegir(vencimientos, hoy, dias=100, tope=6):
+    """Vencimientos a mirar: los próximos 100 días; si hay muchos, los 3 primeros y los mensuales."""
+    v = [x for x in vencimientos if 0 <= (date.fromisoformat(x) - hoy).days <= dias]
+    if len(v) <= tope:
+        return v
+    mens = [x for x in v[3:] if 15 <= date.fromisoformat(x).day <= 21 and date.fromisoformat(x).weekday() >= 3]
+    return sorted(set(v[:3] + mens[:tope - 3]))
 
 
-def leer_cadena(d, hoy: date):
-    """Resume la cadena de opciones de Cboe (con retraso) en unos pocos números."""
-    d = (d or {}).get("data") or {}
-    filas = []
-    for o in d.get("options") or []:
-        m = OCC.match(o.get("option", ""))
-        if not m:
-            continue
-        f = m[2]
-        vence = date(2000 + int(f[:2]), int(f[2:4]), int(f[4:]))
-        filas.append((m[3], int(m[4]) / 1000, (vence - hoy).days, vence, o.get("volume") or 0,
-                      o.get("open_interest") or 0, ((o.get("bid") or 0) + (o.get("ask") or 0)) / 2))
-    if not filas:
-        return None
-    o = pd.DataFrame(filas, columns=["tipo", "strike", "dias", "vence", "vol", "oi", "precio"])
-    o = o[o.dias >= 0]
-    c, p = o[o.tipo == "C"], o[o.tipo == "P"]
-    spot = d.get("close") or d.get("current_price") or 0
-    fuera = c[(c.strike > spot * 1.02) & (c.dias <= 90)]
-    r = {"call_vol": c.vol.sum(), "put_vol": p.vol.sum(), "call_oi": c.oi.sum(), "put_oi": p.oi.sum(),
-         "otm_pct": fuera.vol.sum() / c.vol.sum() if c.vol.sum() else 0,
-         "iv30": d.get("iv30"), "ultima_op": str(d.get("last_trade_time") or "")[:10], "contrato": ""}
+def resumir(c, p, spot, hoy):
+    """Resume calls (c) y puts (p) en unos pocos números. Columnas: vence, strike, volume, openInterest, lastTradeDate."""
+    r = {}
+    for d in (c, p):
+        # Yahoo deja el volumen del último día que se negoció cada contrato: solo vale el de esta sesión.
+        dia = pd.to_datetime(d.lastTradeDate, utc=True).dt.tz_convert("America/New_York").dt.strftime("%Y-%m-%d")
+        d["vol"] = pd.to_numeric(d.volume, errors="coerce").where(dia == hoy.isoformat(), 0).fillna(0)
+        d["oi"] = pd.to_numeric(d.openInterest, errors="coerce").fillna(0)
+    r["call_vol"], r["put_vol"], r["call_oi"], r["put_oi"] = c.vol.sum(), p.vol.sum(), c.oi.sum(), p.oi.sum()
+    r["otm_pct"] = c[c.strike > spot * 1.02].vol.sum() / c.vol.sum() if c.vol.sum() else 0
+    # Posiciones abiertas por vencimiento, para comparar luego solo los que coinciden.
+    r["oi_venc"] = ";".join(f"{v}={int(x)}" for v, x in c.groupby("vence").oi.sum().items())
     # Contrato más llamativo: más volumen hoy que posiciones abiertas había.
-    raro = c[(c.vol >= 300) & (c.vol > c.oi) & (c.dias >= 3)]
+    raro = c[(c.vol >= 300) & (c.vol > c.oi) & (c.vence > (pd.Timestamp(hoy) + pd.Timedelta(days=3)).strftime("%Y-%m-%d"))]
+    r["contrato"] = ""
     if len(raro):
         x = raro.loc[raro.vol.idxmax()]
-        r["contrato"] = f"{x.strike:g}C {x.vence:%d/%m/%y}: {int(x.vol):,} vs {int(x.oi):,}".replace(",", ".")
+        r["contrato"] = (f"{x.strike:g}C {x.vence[8:]}/{x.vence[5:7]}/{x.vence[2:4]}: "
+                         f"{int(x.vol):,} negociados, {int(x.oi):,} abiertos").replace(",", ".").replace(". ", ", ", 1)
     return r
 
 
-def opciones(ticker, hoy):
-    d = _json(f"https://cdn.cboe.com/api/global/delayed_quotes/options/{ticker.replace('-', '.')}.json", intentos=2)
-    return leer_cadena(d, hoy)
+def opciones(ticker, hoy, spot):
+    import yfinance as yf
+    for intento in range(2):
+        try:
+            t = yf.Ticker(ticker)
+            cs, ps = [], []
+            for v in _elegir(t.options, hoy):
+                k = t.option_chain(v)
+                cs.append(k.calls.assign(vence=v))
+                ps.append(k.puts.assign(vence=v))
+            if not cs:
+                return None
+            return resumir(pd.concat(cs, ignore_index=True), pd.concat(ps, ignore_index=True), spot, hoy)
+        except Exception as e:  # yfinance lanza errores muy variados
+            nombre = type(e).__name__
+            if intento or "RateLimit" not in nombre:
+                return nombre
+            time.sleep(60)

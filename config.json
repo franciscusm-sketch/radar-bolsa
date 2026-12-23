@@ -8,8 +8,8 @@
   "capitalizacion_minima": 300000000,
   "dinero_negociado_minimo": 5000000,
   "max_acciones": 1500,
-  "max_opciones": 350,
-  "pausa_opciones_seg": 0.25,
+  "max_opciones": 300,
+  "hilos_opciones": 4,
 
   "lista_fija": ["AAPL", "NVDA", "TSLA", "AMD", "PLTR", "META", "AMZN", "MSFT", "GOOGL", "INTC"]
 }

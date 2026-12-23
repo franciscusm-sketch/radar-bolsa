@@ -22,11 +22,15 @@ def precios(ts):
     if len(k.columns) > 1:
         k = k.copy(); k.iloc[-1, :300] = np.nan; v.iloc[-1, :300] = np.nan
     return {"Close": k, "High": k * 1.01, "Low": k * .99, "Volume": v}
-def opciones(t, hoy):
+def opciones(t, hoy, spot):
     x = 8 if t == "T000" else 1
-    b = lambda tp, k, v, oi: {"option": f"{t}270115{tp}{int(k*1000):08d}", "volume": v, "open_interest": oi, "bid": 1, "ask": 1.1}
-    return fuentes.leer_cadena({"data": {"close": 50, "iv30": 30, "last_trade_time": f"{hoy}T16:00:00", "options": [
-        b("C", 60, int(rng.integers(100, 900) * x), 2000), b("P", 45, 500, 2000)]}}, hoy)
+    def b(k, v, oi, d=hoy):
+        return pd.DataFrame({"vence": ["2027-01-15"], "strike": [k], "volume": [v], "openInterest": [oi],
+                             "lastTradeDate": [pd.Timestamp(f"{d} 19:00", tz="UTC")]})
+    calls = pd.concat([b(spot * 1.2, int(rng.integers(100, 900) * x), 2000), b(spot, 9999, 10, "2026-01-05")], ignore_index=True)
+    r = fuentes.resumir(calls, b(45, 500, 2000), spot, hoy)
+    assert r["call_vol"] < 9999, "volumen antiguo contado"
+    return r
 fuentes.precios, fuentes.opciones = precios, opciones
 def mercado(cfg):
     u, i = pd.DataFrame({"nombre": "Empresa " + pd.Index(T), "sector": "Prueba", "cap": 1e9, "dinero": 1e8, "resultados": "2026-10-13"}, index=T), tope[0] - 1
@@ -36,7 +40,6 @@ def mercado(cfg):
     return u
 fuentes.mercado = mercado
 m.DIARIO, m.DETEC, m.WEB = sal / "diario", sal / "det.csv", sal / "data.json"
-m.time.sleep = lambda s: None
 enviados = []; telegram.enviar = enviados.append
 for tope[0] in range(130, 161):
     m.main()

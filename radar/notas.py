@@ -36,6 +36,16 @@ def acciones(p):
     return f, (100 * esc(rv, 1, 3.5)).tail(10)
 
 
+def _cambio(hoy, ayer):
+    """Cambio en calls abiertas, contando solo los vencimientos presentes los dos días."""
+    if not isinstance(hoy, str) or not isinstance(ayer, str):
+        return np.nan
+    a, b = (dict(x.split("=") for x in s.split(";") if x) for s in (hoy, ayer))
+    com = a.keys() & b.keys()
+    antes = sum(int(b[k]) for k in com)
+    return sum(int(a[k]) for k in com) / antes - 1 if antes >= 100 else np.nan
+
+
 def opciones(f, previo):
     """f: filas de hoy con datos de opciones. previo: filas guardadas de sesiones anteriores."""
     tot = f.call_vol + f.put_vol
@@ -47,8 +57,8 @@ def opciones(f, previo):
         g = previo.dropna(subset=["call_vol"]).groupby("ticker")
         med, n = g.call_vol.median(), g.call_vol.count()
         rel = (f.call_vol / med.where((n >= 5) & (med > 0)).reindex(f.index))
-        ult = previo[previo.fecha == previo.fecha.max()].set_index("ticker").call_oi
-        f["call_oi_cambio"] = f.call_oi / ult.where(ult > 0).reindex(f.index) - 1
+        ult = previo[previo.fecha == previo.fecha.max()].set_index("ticker").oi_venc.reindex(f.index)
+        f["call_oi_cambio"] = [_cambio(a, b) for a, b in zip(f.oi_venc, ult)]
     f["call_rel"], f["call_cuota"], f["call_voi"] = rel, cuota, voi
     n_voi = esc(voi, .1, .7)
     n_rel = esc(rel, 1.5, 5).fillna(n_voi)   # hasta tener 5 días guardados, se usa volumen/abiertas

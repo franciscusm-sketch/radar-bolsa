@@ -3,11 +3,13 @@ import html
 import json
 import os
 import sys
-import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, time as hora, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 
 from . import fuentes, notas, telegram
@@ -18,7 +20,7 @@ NY = ZoneInfo("America/New_York")
 PAGINA = os.getenv("PAGINA", "")
 COLS = ["fecha", "ticker", "puesto", "calor", "nota_hoy", "persistencia", "nota_accion", "nota_opciones", "precio",
         "ret1", "ret5", "ret20", "rvol", "dias_acum", "dias_opc", "dias_oi", "call_vol", "put_vol", "call_oi",
-        "put_oi", "call_oi_cambio", "call_rel", "otm_pct", "iv30", "contrato"]
+        "put_oi", "call_oi_cambio", "call_rel", "otm_pct", "oi_venc", "contrato"]
 
 
 def leer_previo(antes_de):
@@ -130,25 +132,28 @@ def main():
              + uni.index[:100].tolist() + f2.nlargest(300, "nota_accion").index.tolist())
     orden = [t for t in dict.fromkeys(orden) if t in f.index][:cfg["max_opciones"]]
     ses = datetime.strptime(fecha, "%Y-%m-%d").date()
-    ops, viejas = {}, 0
-    for t in orden:
-        o = fuentes.opciones(t, ses)
-        if o:
-            viejas += o["ultima_op"] != fecha
-            ops[t] = o
-        time.sleep(cfg["pausa_opciones_seg"])
-    print(f"Opciones: {len(ops)} de {len(orden)} cadenas; {viejas} con fecha distinta de la sesión; "
-          f"{sum(o['call_vol'] > 0 for o in ops.values())} con volumen de calls")
-    campos = ["call_vol", "put_vol", "call_oi", "put_oi", "otm_pct", "iv30", "contrato"]
+    with ThreadPoolExecutor(cfg["hilos_opciones"]) as ex:
+        res = dict(zip(orden, ex.map(lambda t: fuentes.opciones(t, ses, f.precio[t]), orden)))
+    ops = {t: o for t, o in res.items() if isinstance(o, dict)}
+    print(f"Opciones: {len(ops)} de {len(orden)} cadenas; {sum(o is None for o in res.values())} sin opciones; "
+          f"errores {dict(Counter(o for o in res.values() if isinstance(o, str)))}")
+    campos = ["call_vol", "put_vol", "call_oi", "put_oi", "otm_pct", "oi_venc", "contrato"]
     od = pd.DataFrame.from_dict(ops, orient="index").reindex(columns=campos)
+    if len(od):
+        print(f"  con volumen de calls: {(od.call_vol > 0).mean():.0%}, con posiciones abiertas: {(od.call_oi > 0).mean():.0%}, "
+              f"mediana de calls {od.call_vol.median():.0f}, de abiertas {od.call_oi.median():.0f}")
+        if (od.call_oi > 0).mean() < .5:   # a veces Yahoo las da a cero de madrugada
+            print("AVISO: sin posiciones abiertas; hoy no se usan.")
+            od[["call_oi", "put_oi", "oi_venc"]] = np.nan
     # Si casi ninguna cadena trae volumen, la fuente ha fallado: mejor sin opciones que con ceros falsos.
     if len(od) and (od.call_vol > 0).mean() < .5:
         print("AVISO: opciones sin volumen; se descartan hoy.")
         od = od.iloc[:0]
     con = notas.opciones(f.loc[od.index].join(od), previo)
     f = f.join(con[[c for c in con if c not in f]])
-    f["contrato"] = f["contrato"].fillna("").astype(str)
-    for c in f.columns.difference(["contrato", "opa"]):
+    for c in ("contrato", "oi_venc"):
+        f[c] = f[c].astype(object).where(f[c].notna(), "").astype(str)
+    for c in f.columns.difference(["contrato", "oi_venc", "opa"]):
         f[c] = pd.to_numeric(f[c], errors="coerce")
     f = notas.calor(f, previo)
     f = f.join(uni[["nombre", "sector", "cap"]])
