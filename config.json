@@ -1,15 +1,50 @@
 {
   "telegram_modo": "siempre",
-  "umbral_aviso": 50,
+  "estrategias": {
+    "general": {
+      "activa": true,
+      "avisar": true,
+      "umbral": 50
+    },
+    "acumulacion": {
+      "activa": true,
+      "avisar": false,
+      "umbral": 70
+    },
+    "opciones": {
+      "activa": true,
+      "avisar": false,
+      "umbral": 50
+    },
+    "ruptura": {
+      "activa": true,
+      "avisar": false,
+      "umbral": 75
+    },
+    "muelle": {
+      "activa": true,
+      "avisar": false,
+      "umbral": 80
+    }
+  },
   "dias_sin_repetir_aviso": 10,
   "max_en_mensaje": 12,
-
   "precio_minimo": 3,
   "capitalizacion_minima": 300000000,
   "dinero_negociado_minimo": 5000000,
   "max_acciones": 1500,
   "max_opciones": 300,
   "hilos_opciones": 4,
-
-  "lista_fija": ["AAPL", "NVDA", "TSLA", "AMD", "PLTR", "META", "AMZN", "MSFT", "GOOGL", "INTC"]
+  "lista_fija": [
+    "AAPL",
+    "NVDA",
+    "TSLA",
+    "AMD",
+    "PLTR",
+    "META",
+    "AMZN",
+    "MSFT",
+    "GOOGL",
+    "INTC"
+  ]
 }

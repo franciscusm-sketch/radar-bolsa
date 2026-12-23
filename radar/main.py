@@ -1,4 +1,5 @@
 """Radar diario: mercado entero -> acciones con volumen raro -> opciones -> notas -> base de datos -> página y aviso."""
+import hashlib
 import html
 import json
 import os
@@ -12,7 +13,8 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import fuentes, notas, telegram
+from . import estrategias, fuentes, notas, telegram
+from .estrategias import ESTRATEGIAS, motivos
 
 RAIZ = Path(__file__).resolve().parent.parent
 DIARIO, DETEC, WEB = RAIZ / "data/diario", RAIZ / "data/detecciones.csv", RAIZ / "docs/data.json"
@@ -20,7 +22,28 @@ NY = ZoneInfo("America/New_York")
 PAGINA = os.getenv("PAGINA", "")
 COLS = ["fecha", "ticker", "puesto", "calor", "nota_hoy", "persistencia", "nota_accion", "nota_opciones", "precio",
         "ret1", "ret5", "ret20", "rvol", "dias_acum", "dias_opc", "dias_oi", "call_vol", "put_vol", "call_oi",
-        "put_oi", "call_oi_cambio", "call_rel", "otm_pct", "oi_venc", "contrato"]
+        "put_oi", "call_oi_cambio", "call_rel", "otm_pct", "oi_venc", "contrato"] + ["e_" + i for i in ESTRATEGIAS if i != "general"]
+DE_OPCIONES = ["call_vol", "put_vol", "call_oi", "put_oi", "otm_pct", "oi_venc", "contrato"]
+
+
+def reloj():
+    return datetime.now(NY)
+
+
+def huella():
+    """Cambia si cambian la configuración o el programa: entonces hay que recalcular."""
+    h = hashlib.sha256()
+    for a in [RAIZ / "config.json", *sorted((RAIZ / "radar").glob("*.py"))]:
+        h.update(a.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def leer_dia(fecha):
+    ruta = DIARIO / f"{fecha[:7]}.csv"
+    if not ruta.exists():
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, keep_default_na=False, na_values=[""])
+    return d[d.fecha == fecha].set_index("ticker").reindex(columns=[c for c in COLS if c != "ticker"])
 
 
 def leer_previo(antes_de):
@@ -28,12 +51,12 @@ def leer_previo(antes_de):
     if not fs:
         return pd.DataFrame(columns=COLS)
     d = pd.concat([pd.read_csv(f, keep_default_na=False, na_values=[""]) for f in fs])
-    return d[d.fecha < antes_de]
+    return d[d.fecha < antes_de].reindex(columns=COLS)
 
 
 def guardar_dia(f, fecha):
     ruta = DIARIO / f"{fecha[:7]}.csv"
-    n = f.reset_index(names="ticker").assign(fecha=fecha)[COLS].round(4)
+    n = f.reset_index(names="ticker").assign(fecha=fecha).reindex(columns=COLS).round(4)
     if ruta.exists():
         v = pd.read_csv(ruta, keep_default_na=False, na_values=[""])
         v = v[v.fecha != fecha]
@@ -43,8 +66,11 @@ def guardar_dia(f, fecha):
 
 def leer_detec():
     if DETEC.exists():
-        return pd.read_csv(DETEC, keep_default_na=False, na_values=[""])
-    return pd.DataFrame(columns=["fecha", "ticker", "calor", "precio"]
+        d = pd.read_csv(DETEC, keep_default_na=False, na_values=[""]).rename(columns={"calor": "nota"})
+        if "estrategia" not in d:
+            d.insert(1, "estrategia", "general")
+        return d
+    return pd.DataFrame(columns=["fecha", "estrategia", "ticker", "nota", "precio"]
                         + [f"{q}_{n}" for n in (5, 10, 20) for q in ("ret", "spy")])
 
 
@@ -62,40 +88,35 @@ def evaluar(det, cierre):
     return det
 
 
-def motivos(r):
-    m = []
-    if r.dias_acum >= 2:
-        m.append(f"{int(r.dias_acum)} de 10 días con volumen alto y precio quieto")
-    if r.rvol >= 1.5:
-        m.append(f"volumen {r.rvol:.1f}x lo normal")
-    if pd.notna(r.nota_opciones):
-        if r.call_rel >= 1.5:
-            m.append(f"calls {r.call_rel:.1f}x lo habitual")
-        if r.call_cuota >= .7 and r.call_vol >= 500:
-            m.append(f"{r.call_cuota:.0%} de las opciones son calls")
-        if r.contrato:
-            m.append(f"contrato {r.contrato}")
-        if r.dias_oi >= 2:
-            m.append(f"calls abiertas subiendo {int(r.dias_oi)} días")
-    return m
-
-
 def main():
     cfg = json.loads((RAIZ / "config.json").read_text())
     forzar = os.getenv("FORZAR", "") == "true"
-    ahora = datetime.now(NY)
+    ahora = reloj()
+
+    activas = [i for i, e in cfg["estrategias"].items() if e["activa"] and i in ESTRATEGIAS]
+    if not activas:
+        raise RuntimeError("No hay ninguna estrategia activa en config.json")
 
     spy = fuentes.precios(["SPY"])["Close"]
     abierto = ahora.weekday() < 5 and hora(9, 25) <= ahora.time() <= hora(16, 20)
-    if abierto and spy.index[-1].date() == ahora.date():
-        print("La bolsa está abierta: los datos de hoy están a medias. No se hace nada.")
-        return
+    if abierto:   # lo de hoy está a medias: se trabaja con la última sesión cerrada
+        spy = spy[spy.index.strftime("%Y-%m-%d") < ahora.strftime("%Y-%m-%d")]
     fecha = spy.index[-1].strftime("%Y-%m-%d")
-    ruta = DIARIO / f"{fecha[:7]}.csv"
-    if ruta.exists() and not forzar and fecha in set(pd.read_csv(ruta, usecols=["fecha"]).fecha):
-        print(f"La sesión {fecha} ya estaba hecha.")
+    guardado, marca = leer_dia(fecha), huella()
+    hecha = len(guardado) > 0
+    try:
+        igual = json.loads(WEB.read_text()).get("huella") == marca
+    except (OSError, ValueError):
+        igual = False
+    if hecha and igual and not forzar:
+        print(f"La sesión {fecha} ya estaba hecha y nada ha cambiado.")
         return
-    print("Sesión:", fecha)
+    if abierto and not hecha:
+        print("La bolsa está abierta y la última sesión no está guardada. No se hace nada.")
+        return
+    # Recalcular: mismas opciones ya guardadas, reglas o ajustes nuevos. No manda mensajes.
+    recalcular = hecha and (abierto or not forzar) and guardado.nota_opciones.notna().sum() >= 50
+    print("Sesión:", fecha, "(recalculada con las opciones guardadas)" if recalcular else "")
 
     previo, det = leer_previo(fecha), leer_detec()
     det = det[det.fecha != fecha]
@@ -132,13 +153,16 @@ def main():
              + uni.index[:100].tolist() + f2.nlargest(300, "nota_accion").index.tolist())
     orden = [t for t in dict.fromkeys(orden) if t in f.index][:cfg["max_opciones"]]
     ses = datetime.strptime(fecha, "%Y-%m-%d").date()
+    if recalcular:
+        orden = []
     with ThreadPoolExecutor(cfg["hilos_opciones"]) as ex:
         res = dict(zip(orden, ex.map(lambda t: fuentes.opciones(t, ses, f.precio[t]), orden)))
     ops = {t: o for t, o in res.items() if isinstance(o, dict)}
     print(f"Opciones: {len(ops)} de {len(orden)} cadenas; {sum(o is None for o in res.values())} sin opciones; "
           f"errores {dict(Counter(o for o in res.values() if isinstance(o, str)))}")
-    campos = ["call_vol", "put_vol", "call_oi", "put_oi", "otm_pct", "oi_venc", "contrato"]
-    od = pd.DataFrame.from_dict(ops, orient="index").reindex(columns=campos)
+    od = pd.DataFrame.from_dict(ops, orient="index").reindex(columns=DE_OPCIONES)
+    if recalcular:
+        od = guardado.loc[guardado.nota_opciones.notna() & guardado.index.isin(f.index), DE_OPCIONES].copy()
     if len(od):
         print(f"  con volumen de calls: {(od.call_vol > 0).mean():.0%}, con posiciones abiertas: {(od.call_oi > 0).mean():.0%}, "
               f"mediana de calls {od.call_vol.median():.0f}, de abiertas {od.call_oi.median():.0f}")
@@ -153,9 +177,10 @@ def main():
     f = f.join(con[[c for c in con if c not in f]])
     for c in ("contrato", "oi_venc"):
         f[c] = f[c].astype(object).where(f[c].notna(), "").astype(str)
-    for c in f.columns.difference(["contrato", "oi_venc", "opa"]):
+    for c in f.columns.difference(["contrato", "oi_venc", "opa", "sobre_media50"]):
         f[c] = pd.to_numeric(f[c], errors="coerce")
     f = notas.calor(f, previo)
+    f = estrategias.puntuar(f, activas)
     f = f.join(uni[["nombre", "sector", "cap"]])
 
     # Resultados dentro de los próximos 10 días naturales
@@ -163,71 +188,108 @@ def main():
     r = uni.resultados.reindex(f.index)
     f["resultados"] = r.where((r > fecha) & (r <= lim), "").fillna("").astype(str)
 
-    # Detecciones nuevas
+    # Cada estrategia: su lista ordenada, sus detecciones nuevas y el puesto de ayer.
     todas = sorted(set(previo.fecha)) + [fecha]
-    recientes = set(det[det.fecha.isin(todas[-cfg["dias_sin_repetir_aviso"]:])].ticker)
-    nuevas = f[(f.calor >= cfg["umbral_aviso"]) & ~f.opa & ~f.index.isin(recientes)].head(cfg["max_en_mensaje"])
-    if len(nuevas):
-        n = nuevas.reset_index(names="ticker")[["ticker", "calor", "precio"]].assign(fecha=fecha).round(4)
-        det = pd.concat([det, n]).reset_index(drop=True) if len(det) else n.reindex(columns=det.columns)
+    ayer = previo[previo.fecha == previo.fecha.max()].set_index("ticker") if len(previo) else previo.set_index("ticker")
+    ventana = todas[-cfg["dias_sin_repetir_aviso"]:]
+    listas, nuevas, ant, mejores = {}, {}, {}, set()
+    for i in activas:
+        col, umbral = "e_" + i, cfg["estrategias"][i]["umbral"]
+        g = f[f[col] > 0].sort_values(col, ascending=False)
+        rec = set(det[(det.estrategia == i) & det.fecha.isin(ventana)].ticker)
+        n = g[(g[col] >= umbral) & ~g.opa & ~g.index.isin(rec)].head(cfg["max_en_mensaje"])
+        listas[i], nuevas[i] = g.head(100 if i == "general" else 60), n
+        mejores |= set(g.index[:120])
+        a = ayer["calor" if i == "general" else col].dropna()
+        ant[i] = a[a > 0].rank(ascending=False, method="first").astype(int)
+        if len(n):
+            n = (n.reset_index(names="ticker")[["ticker", col, "precio"]].rename(columns={col: "nota"})
+                 .assign(fecha=fecha, estrategia=i).round(4).reindex(columns=det.columns))
+            det = pd.concat([det, n], ignore_index=True) if len(det) else n
+        print(f"{i}: percentiles 50/90/95/99 {f[col].quantile([.5, .9, .95, .99]).round(1).tolist()}, "
+              f"{int((f[col] >= umbral).sum())} sobre {umbral}, {len(nuevas[i])} nuevas | "
+              + ", ".join(f"{t} {x:.0f}" for t, x in g[col].head(8).items()))
     det = evaluar(det.reset_index(drop=True), p["Close"])
     det.to_csv(DETEC, index=False)
-    # Se guardan todas las que tienen opciones, y además las mejores aunque no las tengan.
-    guardar_dia(f[f.nota_opciones.notna() | (f.puesto <= 200)], fecha)
+    # Se guardan todas las que tienen opciones, y las mejores de cada estrategia aunque no las tengan.
+    guardar_dia(f[f.nota_opciones.notna() | (f.puesto <= 200) | f.index.isin(mejores)], fecha)
 
-    ant = previo[previo.fecha == previo.fecha.max()].set_index("ticker").puesto if len(previo) else pd.Series(dtype=float)
+    def num(x, d=4):
+        return None if pd.isna(x) else round(float(x), d)
+
     hist = previo.pivot_table(index="fecha", columns="ticker", values="nota_opciones") if len(previo) else pd.DataFrame()
-    filas = []
-    for t, r in f.head(100).iterrows():
-        act = []
+    fichas = {}
+    for t in dict.fromkeys(t for g in listas.values() for t in g.index):
+        r, act = f.loc[t], []
         for d, x in actividad[t].items():
             k = d.strftime("%Y-%m-%d")
             y = r.nota_opciones if k == fecha else (hist.at[k, t] if k in hist.index and t in hist else None)
             act.append([k, round(max(0 if pd.isna(x) else x, 0 if y is None or pd.isna(y) else y))])
-        et = [n for n, s in (("Ya se ha movido", r.ya_movida), ("Cayendo", r.cayendo), ("Posible opa", r.opa)) if s]
-        num = lambda x, d=4: None if pd.isna(x) else round(float(x), d)
-        filas.append({
-            "t": t, "n": str(r.nombre) if pd.notna(r.nombre) else "", "s": str(r.sector) if pd.notna(r.sector) else "",
-            "p": int(r.puesto), "ant": int(ant[t]) if t in ant.index else None,
-            "calor": num(r.calor, 1), "hoy": num(r.nota_hoy, 1), "per": num(r.persistencia, 1),
-            "na": num(r.nota_accion, 1), "no": num(r.nota_opciones, 1), "precio": num(r.precio, 2),
-            "r1": num(r.ret1), "r5": num(r.ret5), "r20": num(r.ret20), "rvol": num(r.rvol, 2),
-            "calls": num(r.call_vol, 0), "puts": num(r.put_vol, 0), "oi": num(r.call_oi_cambio),
-            "nuevo": t in nuevas.index, "et": et, "res": r.resultados, "mot": motivos(r), "act": act,
-            "cierres": [num(x, 2) for x in p["Close"][t].tail(60)]})
-    marc = []
-    for n in (5, 10, 20):
-        x = det.dropna(subset=[f"ret_{n}"])
-        marc.append({"n": n, "casos": len(x), "media": round(x[f"ret_{n}"].mean(), 4) if len(x) else None,
-                     "spy": round(x[f"spy_{n}"].mean(), 4) if len(x) else None,
-                     "gana": round((x[f"ret_{n}"] > x[f"spy_{n}"]).mean(), 3) if len(x) else None})
+        fichas[t] = {
+            "n": str(r.nombre) if pd.notna(r.nombre) else "", "hoy": num(r.nota_hoy, 1), "per": num(r.persistencia, 1),
+            "precio": num(r.precio, 2), "r1": num(r.ret1), "r5": num(r.ret5), "r20": num(r.ret20),
+            "rvol": num(r.rvol, 2), "dac": num(r.dias_acum, 0), "vsb": num(r.vol_sube_baja, 2), "d60": num(r.dist60),
+            "dmx": num(r.dist_max), "com": num(r.compresion, 3), "rv5": num(r.rvol5, 2), "cpo": num(r.cierre_pos, 2),
+            "calls": num(r.call_vol, 0), "puts": num(r.put_vol, 0), "voi": num(r.call_voi, 3),
+            "cuo": num(r.call_cuota, 3), "oi": num(r.call_oi_cambio), "res": r.resultados, "act": act,
+            "et": [n for n, s in (("Ya se ha movido", r.ya_movida), ("Cayendo", r.cayendo), ("Posible opa", r.opa)) if s],
+            "cierres": [num(x, 2) for x in p["Close"][t].tail(60)]}
+
+    def marcador(d):
+        sale = []
+        for n in (5, 10, 20):
+            x = d.dropna(subset=[f"ret_{n}"])
+            sale.append({"n": n, "casos": len(x), "media": num(x[f"ret_{n}"].mean()), "spy": num(x[f"spy_{n}"].mean()),
+                         "gana": num((x[f"ret_{n}"] > x[f"spy_{n}"]).mean(), 3) if len(x) else None})
+        return sale
+
+    web = []
+    for i in activas:
+        e = ESTRATEGIAS[i]
+        web.append({"id": i, "nombre": e["nombre"], "resumen": e["resumen"], "umbral": cfg["estrategias"][i]["umbral"],
+                    "filas": [{"t": t, "p": k, "nota": num(r["e_" + i], 1), "ant": int(ant[i][t]) if t in ant[i].index else None,
+                               "nuevo": t in nuevas[i].index, "mot": motivos(r, i)}
+                              for k, (t, r) in enumerate(listas[i].iterrows(), 1)],
+                    "marcador": marcador(det[det.estrategia == i])})
     WEB.write_text(json.dumps({
-        "fecha": fecha, "hecho": datetime.now(ZoneInfo("UTC")).isoformat(timespec="minutes"),
-        "sesiones": len(todas), "miradas": len(f), "con_opciones": len(od), "umbral": cfg["umbral_aviso"],
-        "dias": [d.strftime("%Y-%m-%d") for d in p["Close"].index[-60:]], "filas": filas, "marcador": marc,
-        "detecciones": json.loads(det.sort_values("fecha", ascending=False).head(200).to_json(orient="records")),
+        "fecha": fecha, "hecho": datetime.now(ZoneInfo("UTC")).isoformat(timespec="minutes"), "huella": marca,
+        "repo": os.getenv("GITHUB_REPOSITORY", ""), "sesiones": len(todas), "miradas": len(f), "con_opciones": len(od),
+        "embudo": [uni.attrs.get("total"), len(uni), len(f), len(od)],
+        "todas": sorted(f.index), "opcs": sorted(od.index),
+        "catalogo": {i: {k: e[k] for k in ("nombre", "resumen", "reglas")} for i, e in ESTRATEGIAS.items()},
+        "dias": [d.strftime("%Y-%m-%d") for d in p["Close"].index[-60:]], "acciones": fichas, "estrategias": web,
+        "detecciones": json.loads(det.sort_values(["fecha", "nota"], ascending=False).head(400).to_json(orient="records")),
     }, ensure_ascii=False, separators=(",", ":")))
 
-    if len(nuevas) or cfg["telegram_modo"] == "siempre":
-        e = html.escape
-        lin = [f"<b>Radar de bolsa, {fecha[8:]}/{fecha[5:7]}</b>"]
-        if len(nuevas):
-            lin.append(f"\n🔥 <b>Nuevas por encima de {cfg['umbral_aviso']}</b>")
-            for t, r in nuevas.iterrows():
+    avisan = [i for i in activas if cfg["estrategias"][i]["avisar"]]
+    if recalcular:
+        print("Recalculado: no se manda mensaje.")
+    elif any(len(nuevas[i]) for i in avisan) or cfg["telegram_modo"] == "siempre":
+        telegram.enviar(mensaje(cfg, fecha, activas, avisan, listas, nuevas, len(od)))
+
+
+def mensaje(cfg, fecha, activas, avisan, listas, nuevas, n_opc):
+    e = html.escape
+    lin = [f"<b>Radar de bolsa, {fecha[8:]}/{fecha[5:7]}</b>"]
+    for i in avisan:
+        col, nom = "e_" + i, e(ESTRATEGIAS[i]["nombre"])
+        if len(nuevas[i]):
+            lin.append(f"\n🔥 <b>{nom}: nuevas por encima de {cfg['estrategias'][i]['umbral']}</b>")
+            for t, r in nuevas[i].iterrows():
                 res = f" ⚠️ resultados el {r.resultados[8:]}/{r.resultados[5:7]}" if r.resultados else ""
-                lin.append(f"<b>{e(t)}</b> {r.calor:.0f}/100, ${r.precio:.2f}{res}\n{e('; '.join(motivos(r)[:3]))}")
-        else:
-            lin.append("\nHoy nada nuevo por encima del umbral. Las cinco primeras:")
-            lin += [f"{int(r.puesto)}. <b>{e(t)}</b> {r.calor:.0f}/100, ${r.precio:.2f}" for t, r in f.head(5).iterrows()]
-        if not len(od):
-            lin.append("\nHoy no ha habido datos de opciones.")
-        if PAGINA:
-            lin.append(f'\n<a href="{e(PAGINA)}">Ver la tabla completa</a>')
-        telegram.enviar("\n".join(lin))
-    print(f.head(25)[["calor", "nota_hoy", "persistencia", "nota_accion", "nota_opciones", "rvol", "dias_acum",
-                      "ret5", "opa"]].round(2).to_string())
-    print("Calor, percentiles 50/90/95/99:", f.calor.quantile([.5, .9, .95, .99]).round(1).tolist(),
-          "| nuevas:", len(nuevas))
+                lin.append(f"<b>{e(t)}</b> {r[col]:.0f}/100, ${r.precio:.2f}{res}\n{e('; '.join(motivos(r, i)[:3]))}")
+        elif cfg["telegram_modo"] == "siempre":
+            lin.append(f"\n<b>{nom}</b>: nada nuevo. Las cinco primeras:")
+            lin += [f"{k}. <b>{e(t)}</b> {r[col]:.0f}/100, ${r.precio:.2f}"
+                    for k, (t, r) in enumerate(listas[i].head(5).iterrows(), 1)]
+    otras = [f"{e(ESTRATEGIAS[i]['nombre'])} {len(nuevas[i])}" for i in activas if i not in avisan and len(nuevas[i])]
+    if otras:
+        lin.append("\nNuevas en otras estrategias: " + ", ".join(otras) + ".")
+    if not n_opc:
+        lin.append("\nHoy no ha habido datos de opciones.")
+    if PAGINA:
+        lin.append(f'\n<a href="{e(PAGINA)}">Ver las tablas completas</a>')
+    return "\n".join(lin)
 
 
 if __name__ == "__main__":

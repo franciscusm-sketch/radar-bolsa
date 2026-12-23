@@ -13,6 +13,7 @@ D = pd.bdate_range("2026-03-02", periods=160)
 r = rng.normal(0, .015, (160, N + 1)); vol = rng.lognormal(14, .35, (160, N + 1))
 r[-60:, 0] = rng.normal(0, .004, 60); vol[-12:, 0] *= 3           # T000: dormida que acumula
 r[-40, 1] = .3; r[-39:, 1] = rng.normal(0, .001, 39); vol[-12:, 1] *= 3  # T001: opa
+r[-1, 3] = .05; vol[-1, 3] *= 4; r[-75:-1, 3] = rng.normal(0, .003, 74)   # T003: rompe
 r[-3:, 2] = .1; vol[-3:, 2] *= 5                                    # T002: ya disparada
 c = pd.DataFrame(50 * np.exp(np.cumsum(r, 0)), D, T + ["SPY"])
 tope = [130]
@@ -41,6 +42,8 @@ def mercado(cfg):
 fuentes.mercado = mercado
 m.DIARIO, m.DETEC, m.WEB = sal / "diario", sal / "det.csv", sal / "data.json"
 enviados = []; telegram.enviar = enviados.append
+from datetime import datetime
+m.reloj = lambda: datetime(2026, 12, 23, 18, 0, tzinfo=m.NY)       # bolsa cerrada
 for tope[0] in range(130, 161):
     m.main()
 f = pd.concat([pd.read_csv(x) for x in sorted(m.DIARIO.glob("*.csv"))])
@@ -49,4 +52,16 @@ assert u.loc["T000", "puesto"] == 1, "la dormida debería ir primera"
 assert "T001" not in set(pd.read_csv(m.DETEC).ticker), "la opa no debe avisar"
 assert f.groupby("fecha").ticker.apply(lambda s: s.is_unique).all()
 assert f.fecha.nunique() == 31 and pd.read_csv(m.DETEC).ret_5.notna().any()
+assert u.e_ruptura.idxmax() == "T003", "la que rompe debería ir primera en ruptura"
+assert (u.loc["T001", ["e_acumulacion", "e_muelle"]] < 15).all(), "la opa no debe salir en ninguna"
+# Repetir sin cambios no hace nada; con cambios recalcula sin pedir opciones ni mandar mensajes.
+import json
+antes, n = m.WEB.read_text(), len(enviados)
+m.main(); assert m.WEB.read_text() == antes
+def no(*a): raise AssertionError("no debe pedir opciones")
+m.reloj = lambda: datetime(2026, 12, 23, 12, 0, tzinfo=m.NY)       # bolsa abierta
+fuentes.opciones, m.huella = no, lambda: "otra"
+m.main(); assert len(enviados) == n
+a, b = json.loads(antes), json.loads(m.WEB.read_text())
+assert a["estrategias"] == b["estrategias"] and a["detecciones"] == b["detecciones"], "recalcular cambia el resultado"
 print(enviados[-1]); print("TODO BIEN")

@@ -7,7 +7,12 @@
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111;--s:#191919;--t:#efefef;--t2:#a3a3a3;--l:#303030;--b:#338ced;--b0:#17283c;
 --h0:#292929;--h1:#0e3d7e;--h2:#1b64be;--h3:#338ced;--h4:#9dc8f7}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.45 system-ui,sans-serif}
-main{max-width:1160px;margin:auto;padding:24px 16px 60px}h1{font-size:26px;margin:0}h2{font-size:18px;margin:36px 0 6px}
+.marco{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.lado{background:var(--s);border-right:1px solid var(--l);padding:22px 12px;position:sticky;top:0;height:100vh;overflow-y:auto}
+.lado strong{display:block;font-size:18px;padding:0 10px 14px}.lado p{font-size:13px;color:var(--t2);margin:16px 10px 4px}
+.lado a{display:block;padding:8px 10px;border-radius:8px;color:var(--t);text-decoration:none}.lado a:hover{background:var(--bg)}
+.lado a[aria-current]{background:var(--b0);font-weight:600}
+main{max-width:1160px;width:100%;padding:24px 28px 60px}a{color:var(--b)}h1{font-size:26px;margin:0}h2{font-size:18px;margin:36px 0 6px}
 .sub{color:var(--t2);margin:4px 0 18px}.barra{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
 input[type=search]{font:inherit;padding:8px 12px;border:1px solid var(--l);border-radius:8px;background:var(--s);color:var(--t);width:230px;max-width:100%}
 label{display:flex;gap:6px;align-items:center;color:var(--t2)}
@@ -27,46 +32,104 @@ tr.f{cursor:pointer}tr.f:hover{background:var(--b0)}.ab{all:unset;cursor:pointer
 .det td{background:var(--bg);padding:14px 16px}.det .g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px;max-width:1080px}
 .det ul{margin:6px 0 0;padding-left:18px}.dl{display:grid;grid-template-columns:auto auto;gap:3px 16px;margin-top:10px;width:max-content}.dl span:nth-child(odd){color:var(--t2)}
 svg{display:block;width:100%;height:150px;overflow:visible}.tt{height:20px;font-size:13px;color:var(--t2)}
+.bt{font:inherit;padding:8px 14px;border:1px solid var(--l);border-radius:8px;background:var(--s);color:var(--t);cursor:pointer;text-decoration:none;display:inline-block}
+.bt.p{background:#1757ac;border-color:#1757ac;color:#fff}.bt:focus-visible,.lado a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+.sec{background:var(--s);border:1px solid var(--l);border-radius:10px;padding:16px 18px;margin-bottom:14px}.sec h3{margin:0 0 4px;font-size:16px}.sec p{margin:4px 0}.sec ul{margin:8px 0 0;padding-left:18px}
+.pasos{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.pasos b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.fm{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 20px}.fm label{display:block;color:var(--t)}
+.fm input:not([type=checkbox]),.fm select,.te{font:inherit;width:100%;padding:7px 10px;border:1px solid var(--l);border-radius:8px;background:var(--bg);color:var(--t)}
+.et2 td input[type=number]{font:inherit;width:74px;padding:5px 8px;border:1px solid var(--l);border-radius:8px;background:var(--bg);color:var(--t)}
+.err{color:var(--t);border-left:3px solid #d03b3b;padding-left:10px}pre{margin:0;padding:16px;overflow:auto;font:13px/1.55 ui-monospace,Consolas,monospace;tab-size:4}
+.k{color:var(--b);font-weight:600}.c{color:var(--t2);font-style:italic}.st{color:#1b7a3d}@media(prefers-color-scheme:dark){.st{color:#6cc18a}}
 .nota{color:var(--t2);font-size:14px;max-width:75ch}.vacio{padding:26px;color:var(--t2)}
+@media(max-width:900px){.marco{display:block}.lado{position:static;height:auto;display:flex;gap:4px;overflow-x:auto;padding:8px;border-right:0;border-bottom:1px solid var(--l)}
+.lado strong,.lado p{display:none}.lado a{white-space:nowrap}main{padding:18px 14px 50px}.pasos{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){.o{display:none}.det .g{grid-template-columns:1fr}.m{display:none}td,th{padding:8px 5px}.n{max-width:84px}}
-</style></head><body><main>
-<h1>Radar de bolsa</h1><p class="sub" id="sub">Cargando…</p>
-<div class="barra"><input type="search" id="q" placeholder="Buscar ticker o empresa" aria-label="Buscar ticker o empresa">
-<label><input type="checkbox" id="lim"> Ocultar las que ya se han movido o caen</label></div>
-<div class="caja"><table><thead><tr id="cab"></tr></thead><tbody id="tb"></tbody></table></div>
-<h2>¿Acierta el radar?</h2><p class="nota">Cada vez que una acción supera el umbral se apunta su precio. Aquí se ve qué hizo después, de media, frente al S&amp;P 500 (SPY). Con menos de unos 50 casos no dice gran cosa.</p>
-<div class="caja" id="marc"></div>
-<h2>Últimas detecciones</h2><div class="caja" id="dets"></div>
-<h2>Cómo leerlo</h2><p class="nota"><b>Calor</b> es la media de dos notas de 0 a 100. <b>Hoy</b>: volumen de la acción frente a lo normal y actividad en opciones call. <b>Persistencia</b>: en cuántos de los últimos 10 días hubo volumen alto con el precio quieto y, según se llena la base de datos, actividad repetida en opciones. Baja si la acción ya se ha disparado, si cae con fuerza o si parece una opa cerrada.</p>
-<p class="nota">El volumen de calls no dice si se compraron o se vendieron. Datos gratuitos, con retraso y sin garantía. Es una lista para investigar, no una recomendación de compra.</p>
-</main><script>
+</style></head><body><div class="marco"><nav class="lado" id="nav" aria-label="Secciones"></nav><main id="m"><p class="sub">Cargando…</p></main></div><script>
 const $=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const N=(x,d=0)=>x==null?'–':x.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:'always'});
-const P=x=>x==null?'–':(x>0?'+':x<0?'−':'')+N(Math.abs(x)*100,1)+' %',F=s=>s?s.slice(8)+'/'+s.slice(5,7):'';
-let D,ord='p',asc=true;const ab=new Set();
-const C=[['p','#'],['t','Acción'],['calor','Calor'],['hoy','Hoy','r o'],['per','Persistencia','r o'],[null,'Últimos 10 días','o'],['precio','Precio','r'],['r5','5 días','r'],['rvol','Volumen','r o'],['calls','Calls','r o']];
+const P=x=>x==null?'–':(x>0?'+':x<0?'−':'')+N(Math.abs(x)*100,1)+' %',F=s=>s?s.slice(8)+'/'+s.slice(5,7):'',X=x=>x==null?'–':N(x,1)+'x',Q=x=>x==null?'–':N(x*100)+' %';
+let D,V,ord='p',asc=true,CF;const ab=new Set();
+const repo=()=>'https://github.com/'+(D.repo||'franciscusm-sketch/radar-bolsa');
+// Columnas propias de cada estrategia: [clave, título, formato]
+const PROP={general:[['hoy','Hoy',N],['per','Persistencia',N]],acumulacion:[['dac','Días quietos',N],['vsb','Sube/baja',X]],opciones:[['cuo','% calls',Q],['voi','Frente a abiertas',Q]],
+ ruptura:[['d60','Sobre máx. 60 d',P],['cpo','Cierre del día',Q]],muelle:[['com','Rango',Q],['dmx','Hasta máx. 6 m',P]]};
+const AYUDA={general:'<b>Hoy</b>: volumen y opciones de la última sesión. <b>Persistencia</b>: actividad repetida en 10 días.',acumulacion:'<b>Días quietos</b>: de los últimos 10, cuántos con volumen alto y precio quieto. <b>Sube/baja</b>: volumen de los días que sube entre el de los que baja.',
+ opciones:'<b>% calls</b>: parte de las opciones negociadas que son calls. <b>Frente a abiertas</b>: calls negociadas hoy entre las que ya había abiertas. No se sabe si se compraron o se vendieron.',
+ ruptura:'<b>Sobre máx. 60 d</b>: distancia al máximo de los 60 días anteriores. <b>Cierre del día</b>: 100 % es cerrar en lo más alto de la sesión.',muelle:'<b>Rango</b>: cuánto se mueve en 10 días frente a lo suyo habitual; menos es más comprimido.'};
 const niv=v=>v<10?0:v<30?1:v<50?2:v<75?3:4;
-function mov(f){if(D.sesiones<2)return'';if(f.ant==null)return'nueva';const d=f.ant-f.p;return d>0?'▲ '+d:d<0?'▼ '+-d:'='}
-function graf(f){const c=f.cierres,w=500,h=140,ok=c.filter(x=>x!=null),a=Math.min(...ok),b=Math.max(...ok),X=i=>i*w/(c.length-1),Y=v=>h-6-(v-a)/((b-a)||1)*(h-14);
-return`<div class="tt" data-tt>Cierre, 60 sesiones: mínimo $${N(a,2)}, máximo $${N(b,2)}</div><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" data-g="${f.t}" role="img" aria-label="Cierre de ${E(f.t)} en 60 sesiones"><line x1="0" x2="${w}" y1="${h}" y2="${h}" stroke="var(--l)" vector-effect="non-scaling-stroke"/><polyline fill="none" stroke="var(--b)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${c.map((v,i)=>v==null?'':X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}"/><line data-x y1="0" y2="${h}" x1="0" x2="0" visibility="hidden" stroke="var(--t2)" vector-effect="non-scaling-stroke"/></svg>`}
-function pinta(){
+const cols=()=>[['p','#'],['t','Acción'],['nota','Nota'],...(PROP[V.id]||[]).map(([k,n])=>[k,n,'r o']),[null,'Últimos 10 días','o'],['precio','Precio','r'],['r5','5 días','r o'],['rvol','Volumen','r o'],['calls','Calls','r o']];
+function mov(f){if(D.sesiones<2||f.ant==null)return D.sesiones<2?'':'nueva';const d=f.ant-f.p;return d>0?'▲ '+d:d<0?'▼ '+-d:'='}
+function graf(f){const c=f.cierres,w=500,h=140,ok=c.filter(x=>x!=null),a=Math.min(...ok),b=Math.max(...ok),x=i=>i*w/(c.length-1),y=v=>h-6-(v-a)/((b-a)||1)*(h-14);
+return`<div class="tt">Cierre, 60 sesiones: mínimo $${N(a,2)}, máximo $${N(b,2)}</div><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" data-g="${E(f.t)}" role="img" aria-label="Cierre de ${E(f.t)} en 60 sesiones"><line x1="0" x2="${w}" y1="${h}" y2="${h}" stroke="var(--l)" vector-effect="non-scaling-stroke"/><polyline fill="none" stroke="var(--b)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${c.map((v,i)=>v==null?'':x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ')}"/><line data-x y1="0" y2="${h}" x1="0" x2="0" visibility="hidden" stroke="var(--t2)" vector-effect="non-scaling-stroke"/></svg>`}
+function pinta(){const C=cols();
  $('cab').innerHTML=C.map(([k,n,c])=>`<th class="${c||''}" ${k&&k==ord?`aria-sort="${asc?'ascending':'descending'}"`:''}>${k?`<button data-o="${k}">${n}${k==ord?(asc?' ↑':' ↓'):''}</button>`:n}</th>`).join('');
  const q=$('q').value.trim().toLowerCase();
- const fs=D.filas.filter(f=>(!q||(f.t+' '+f.n).toLowerCase().includes(q))&&(!$('lim').checked||!f.et.length)).sort((a,b)=>{const x=a[ord],y=b[ord];if(x==null)return 1;if(y==null)return-1;return(x<y?-1:x>y?1:0)*(asc?1:-1)});
+ const fs=V.filas.filter(f=>(!q||(f.t+' '+f.n).toLowerCase().includes(q))&&(!$('lim').checked||!f.et.length)).sort((a,b)=>{const x=a[ord],y=b[ord];if(x==null)return 1;if(y==null)return-1;return(x<y?-1:x>y?1:0)*(asc?1:-1)});
  $('tb').innerHTML=fs.map(f=>`<tr class="f" data-t="${E(f.t)}"><td>${f.p}<div class="mv">${mov(f)}</div></td>
-<td><button class="ab" aria-expanded="${ab.has(f.t)}">${E(f.t)}</button><div class="n">${E(f.n)}</div>${f.nuevo?'<span class="et nu">Aviso nuevo</span>':''}${f.et.map(e=>`<span class="et">${E(e)}</span>`).join('')}${f.res?`<span class="et">Resultados ${F(f.res)}</span>`:''}</td>
-<td><div class="cal"><b>${N(f.calor)}</b><div class="m"><i style="width:${Math.min(100,f.calor)}%"></i></div></div></td><td class="r o">${N(f.hoy)}</td><td class="r o">${N(f.per)}</td>
+<td><button class="ab" aria-expanded="${ab.has(f.t)}">${E(f.t)}</button><div class="n">${E(f.n)}</div>${f.nuevo?'<span class="et nu">Nueva</span>':''}${f.et.map(e=>`<span class="et">${E(e)}</span>`).join('')}${f.res?`<span class="et">Resultados ${F(f.res)}</span>`:''}</td>
+<td><div class="cal"><b>${N(f.nota)}</b><div class="m"><i style="width:${Math.min(100,f.nota)}%"></i></div></div></td>${(PROP[V.id]||[]).map(([k,,g])=>`<td class="r o">${g(f[k])}</td>`).join('')}
 <td class="o"><div class="act">${f.act.map(([d,v])=>`<i style="background:var(--h${niv(v)})" title="${F(d)}: actividad ${v}/100"></i>`).join('')}</div></td>
-<td class="r">$${N(f.precio,2)}</td><td class="r">${P(f.r5)}</td><td class="r o">${N(f.rvol,1)}x</td><td class="r o">${N(f.calls)}</td></tr>`+
- (ab.has(f.t)?`<tr class="det"><td colspan="10"><div class="g"><div><b>Por qué está aquí</b>${f.mot.length?`<ul>${f.mot.map(m=>`<li>${E(m)}</li>`).join('')}</ul>`:'<p class="nota">Nada destacado hoy.</p>'}
-<div class="dl"><span>Hoy / persistencia</span><span>${N(f.hoy)} / ${N(f.per)}</span><span>Volumen</span><span>${N(f.rvol,1)}x</span><span>Calls / puts</span><span>${N(f.calls)} / ${N(f.puts)}</span><span>Calls abiertas, cambio</span><span>${P(f.oi)}</span><span>1 día / 20 días</span><span>${P(f.r1)} / ${P(f.r20)}</span></div></div><div>${graf(f)}</div></div></td></tr>`:'')).join('')||'<tr><td colspan="10" class="vacio">Ninguna coincide.</td></tr>'}
+<td class="r">$${N(f.precio,2)}</td><td class="r o">${P(f.r5)}</td><td class="r o">${X(f.rvol)}</td><td class="r o">${N(f.calls)}</td></tr>`+
+ (ab.has(f.t)?`<tr class="det"><td colspan="${C.length}"><div class="g"><div><b>Por qué está aquí</b>${f.mot.length?`<ul>${f.mot.map(m=>`<li>${E(m)}</li>`).join('')}</ul>`:'<p class="nota">Nada destacado hoy.</p>'}
+<div class="dl"><span>Calls / puts</span><span>${N(f.calls)} / ${N(f.puts)}</span><span>Calls abiertas, cambio</span><span>${P(f.oi)}</span><span>1 día / 20 días</span><span>${P(f.r1)} / ${P(f.r20)}</span><span>También en</span><span>${D.estrategias.filter(e=>e.id!=V.id&&e.filas.some(x=>x.t==f.t)).map(e=>E(e.nombre)+' ('+N(e.filas.find(x=>x.t==f.t).nota)+')').join('<br>')||'ninguna otra'}</span></div></div><div>${graf(f)}</div></div></td></tr>`:'')).join('')||`<tr><td colspan="${C.length}" class="vacio">Ninguna coincide.</td></tr>`}
+const casos=m=>`<td class="r">${m.casos}</td><td class="r">${P(m.media)}</td><td class="r">${P(m.spy)}</td><td class="r">${m.gana==null?'–':Q(m.gana)}</td>`;
+
+function vTabla(id){V=D.estrategias.find(e=>e.id==id);ord='p';asc=true;ab.clear();
+ $('m').innerHTML=`<h1>${E(V.nombre)}</h1><p class="sub">${E(V.resumen)}<br>Cierre del ${F(D.fecha)}/${D.fecha.slice(0,4)}. ${D.sesiones} ${D.sesiones==1?'día guardado':'días guardados'}.</p>
+<div class="barra"><input type="search" id="q" placeholder="Buscar ticker o empresa" aria-label="Buscar ticker o empresa"><label><input type="checkbox" id="lim"> Ocultar las que ya se han movido o caen</label></div>
+<div class="caja"><table><thead><tr id="cab"></tr></thead><tbody id="tb"></tbody></table></div>
+<h2>Cómo leerlo</h2><p class="nota">${AYUDA[id]||''}</p><p class="nota">Pulsa una fila para ver los motivos y el gráfico. Se marca como nueva la que pasa de ${N(V.umbral)}. Datos gratuitos, con retraso y sin garantía: es una lista para investigar, no una recomendación de compra.</p>`;
+ $('q').oninput=$('lim').onchange=pinta;pinta()}
+
+function vAciertos(){const n=Object.fromEntries(D.estrategias.map(e=>[e.id,e.nombre]));
+ $('m').innerHTML=`<h1>Aciertos</h1><p class="sub">Qué hizo cada acción después de entrar en una lista, frente al S&amp;P 500 (SPY). Con menos de unos 50 casos no dice gran cosa.</p>
+<div class="caja"><table><tr><th>Estrategia</th><th>Tras</th><th class="r">Casos</th><th class="r">Media</th><th class="r">S&amp;P 500</th><th class="r">Le ganan</th></tr>${D.estrategias.map(e=>e.marcador.map((m,i)=>`<tr><td>${i?'':'<b>'+E(e.nombre)+'</b>'}</td><td>${m.n} sesiones</td>${casos(m)}</tr>`).join('')).join('')}</table></div>
+<h2>Últimas detecciones</h2><div class="caja">${D.detecciones.length?`<table><tr><th>Día</th><th>Acción</th><th>Estrategia</th><th class="r">Nota</th><th class="r">Precio</th><th class="r">A 5</th><th class="r">A 10</th><th class="r">A 20</th></tr>${D.detecciones.slice(0,100).map(x=>`<tr><td>${F(x.fecha)}</td><td><b>${E(x.ticker)}</b></td><td>${E(n[x.estrategia]||x.estrategia)}</td><td class="r">${N(x.nota)}</td><td class="r">$${N(x.precio,2)}</td><td class="r">${P(x.ret_5)}</td><td class="r">${P(x.ret_10)}</td><td class="r">${P(x.ret_20)}</td></tr>`).join('')}</table>`:'<div class="vacio">Todavía ninguna.</div>'}</div>`}
+
+async function cfg(){if(!CF){const r=await fetch('codigo/config.json',{cache:'no-store'});if(!r.ok)throw 0;CF=await r.json()}return CF}
+const CAMPOS=[['precio_minimo','Precio mínimo ($)',0,1000,'any'],['capitalizacion_minima','Tamaño mínimo de la empresa (millones $)',50,1e6,'any',1e6],['dinero_negociado_minimo','Dinero negociado al día, mínimo (millones $)',.5,1e5,'any',1e6],
+ ['max_acciones','Máximo de acciones a analizar',300,2500,1],['max_opciones','Máximo de acciones con opciones',50,500,1],['dias_sin_repetir_aviso','Días sin repetir la misma acción',1,60,1]];
+async function vEscaneo(){const e=D.embudo;
+ $('m').innerHTML=`<h1>Qué escanea</h1><p class="sub">Lo que se miró en la última sesión, con qué reglas, y cómo cambiarlo.</p>
+<div class="sec"><h3>De todo el mercado a lo interesante</h3><p class="nota">Acciones de Nasdaq, NYSE y NYSE American, con datos de Yahoo Finance. De lunes a viernes, hacia las 22:37 de Londres.</p><br><div class="pasos"><div><b>${N(e[0])}</b>por precio, tamaño y volumen mínimos</div><div><b>${N(e[1])}</b>con suficiente dinero negociado</div><div><b>${N(e[2])}</b>analizadas en precio y volumen</div><div><b>${N(e[3])}</b>analizadas también en opciones</div></div></div>
+<div class="sec"><h3>¿Se está mirando una acción?</h3><div class="barra" style="margin:8px 0 0"><input type="search" id="mira" placeholder="Ticker, por ejemplo NVDA" aria-label="Ticker"><span id="miraR" role="status"></span></div></div>
+<h2>Reglas de cada estrategia</h2>${Object.entries(D.catalogo).map(([i,c])=>`<div class="sec"><h3>${E(c.nombre)}</h3><p>${E(c.resumen)}</p><ul>${c.reglas.map(r=>`<li>${E(r)}</li>`).join('')}</ul></div>`).join('')}
+<h2>Cambiar los ajustes</h2><div id="aj"><p class="nota">Cargando…</p></div>`;
+ $('mira').oninput=()=>{const t=$('mira').value.trim().toUpperCase().replace('.','-');$('miraR').textContent=!t?'':D.opcs.includes(t)?`${t}: sí, precio, volumen y opciones.`:D.todas.includes(t)?`${t}: sí, precio y volumen. Sus opciones no se miraron en esta sesión.`:`${t}: no entró en el escaneo.`};
+ let c;try{c=await cfg()}catch{if($('aj'))$('aj').innerHTML='<p class="nota">No se han podido cargar los ajustes.</p>';return}
+ if(!$('aj'))return;
+ $('aj').innerHTML=`<form id="fo"><div class="sec"><h3>Estrategias</h3><div style="overflow-x:auto"><table class="et2"><tr><th>Estrategia</th><th>Activa</th><th>Avisa por Telegram</th><th>Nota mínima</th></tr>${Object.entries(c.estrategias).map(([i,s])=>`<tr><td>${E(D.catalogo[i]?.nombre||i)}</td><td><input type="checkbox" data-e="${i}.activa" aria-label="Activa" ${s.activa?'checked':''}></td><td><input type="checkbox" data-e="${i}.avisar" aria-label="Avisa" ${s.avisar?'checked':''}></td><td><input type="number" required min="1" max="100" data-e="${i}.umbral" aria-label="Nota mínima" value="${s.umbral}"></td></tr>`).join('')}</table></div></div>
+<div class="sec"><h3>Mensajes y filtros</h3><br><div class="fm"><label>Mensajes de Telegram<select data-c="telegram_modo"><option value="siempre">Todos los días</option><option value="solo_importante">Solo si hay algo nuevo</option></select></label>${CAMPOS.map(([k,n,a,b,p,u])=>`<label>${n}<input type="number" required min="${a}" max="${b}" step="${p}" data-c="${k}" data-u="${u||1}" value="${c[k]/(u||1)}"></label>`).join('')}</div>
+<br><label style="display:block;color:var(--t)">Acciones a las que siempre se les miran las opciones, separadas por comas<input class="te" data-c="lista_fija" value="${E(c.lista_fija.join(', '))}"></label></div>
+<div class="sec"><h3>Guardar</h3><p>Esta página es pública y no puede escribir en tu repositorio. Por eso el cambio se guarda en GitHub, con tu sesión:</p><ul><li>Pulsa <b>Copiar y abrir GitHub</b>.</li><li>Allí selecciona todo el texto (Ctrl+A), pega (Ctrl+V) y pulsa <b>Commit changes</b>.</li><li>La página se recalcula sola en unos minutos.</li></ul><br><div class="barra"><button class="bt p">Copiar y abrir GitHub</button><span id="avi" role="status"></span></div></div></form>`;
+ $('fo').querySelector('[data-c=telegram_modo]').value=c.telegram_modo;
+ $('fo').onsubmit=async ev=>{ev.preventDefault();const n=structuredClone(c);
+  document.querySelectorAll('[data-e]').forEach(x=>{const[i,k]=x.dataset.e.split('.');n.estrategias[i][k]=x.type=='checkbox'?x.checked:+x.value});
+  document.querySelectorAll('[data-c]').forEach(x=>{const k=x.dataset.c;n[k]=k=='lista_fija'?[...new Set(x.value.toUpperCase().split(/[\s,;]+/).filter(Boolean).map(t=>t.replace('.','-')))]:k=='telegram_modo'?x.value:Math.round(x.value*x.dataset.u*100)/100});
+  if(!Object.values(n.estrategias).some(s=>s.activa)){$('avi').innerHTML='<span class="err">Deja al menos una estrategia activa.</span>';return}
+  if(n.lista_fija.some(t=>!/^[A-Z]{1,6}(-[A-Z]{1,2})?$/.test(t))){$('avi').innerHTML='<span class="err">Hay algún ticker mal escrito en la lista.</span>';return}
+  const tx=JSON.stringify(n,null,2)+'\n',u=repo()+'/edit/main/config.json';
+  try{await navigator.clipboard.writeText(tx);$('avi').innerHTML=`Copiado. Si no se ha abierto GitHub, <a href="${u}" target="_blank" rel="noopener">ábrelo aquí</a>.`;window.open(u,'_blank','noopener')}
+  catch{$('avi').innerHTML=`<a href="${u}" target="_blank" rel="noopener">Abre GitHub</a> y pega este texto:<pre>${E(tx)}</pre>`}}}
+
+const ARCH=[['main.py','Dirige todo el proceso: descarga, puntúa, guarda, publica y avisa.'],['estrategias.py','Las estrategias y sus fórmulas.'],['notas.py','Los cálculos de volumen, precio y opciones en los que se apoyan.'],['fuentes.py','De dónde salen los datos.'],['telegram.py','Envía los mensajes.'],['config.json','Los ajustes.'],['radar.yml','El horario y los pasos que ejecuta GitHub.'],['requirements.txt','Las librerías de Python que usa.']];
+const PY=/(#.*$)|("""[\s\S]*?"""|f?"(?:\\.|[^"\\\n])*"|f?'(?:\\.|[^'\\\n])*')|\b(def|return|import|from|as|if|elif|else|for|in|while|try|except|with|lambda|not|and|or|is|None|True|False|raise|break|continue|class|assert)\b/gm;
+const color=t=>{let o='',i=0;for(const m of t.matchAll(PY)){o+=E(t.slice(i,m.index))+`<span class="${m[1]?'c':m[2]?'st':'k'}">${E(m[0])}</span>`;i=m.index+m[0].length}return o+E(t.slice(i))};
+async function vCodigo(a){a=ARCH.find(x=>x[0]==a)||ARCH[0];const ruta=a[0]=='radar.yml'?'.github/workflows/radar.yml':a[0].endsWith('.py')?'radar/'+a[0]:a[0];
+ $('m').innerHTML=`<h1>Código</h1><p class="sub">El programa que se está ejecutando ahora mismo, tal cual. <a href="${repo()}" target="_blank" rel="noopener">Ver el repositorio en GitHub</a></p>
+<div class="barra">${ARCH.map(x=>`<a class="bt" href="#/codigo/${x[0]}" ${x==a?'aria-current="page" style="background:var(--b0);border-color:var(--b)"':''}>${x[0]}</a>`).join('')}</div><p class="nota">${E(a[1])} <a href="${repo()}/blob/main/${ruta}" target="_blank" rel="noopener">Abrir en GitHub</a></p><div class="caja"><pre id="cod">Cargando…</pre></div>`;
+ try{const r=await fetch('codigo/'+a[0],{cache:'no-store'});if(!r.ok)throw 0;const t=await r.text();if($('cod')&&location.hash.includes(a[0])||a==ARCH[0]&&$('cod'))$('cod').innerHTML=a[0].endsWith('.py')?color(t):E(t)}catch{if($('cod'))$('cod').textContent='No se ha podido cargar.'}}
+
+function ruta(){if(!D)return;const[p,x]=location.hash.replace(/^#\/?/,'').split('/'),v={aciertos:vAciertos,escaneo:vEscaneo,codigo:()=>vCodigo(x)}[p];const id=v?p:D.estrategias.some(e=>e.id==p)?p:D.estrategias[0].id;
+ $('nav').innerHTML=`<strong>Radar de bolsa</strong><p>Estrategias</p>${D.estrategias.map(e=>[e.id,e.nombre]).map(l).join('')}<p>Información</p>${[['aciertos','Aciertos'],['escaneo','Qué escanea'],['codigo','Código']].map(l).join('')}`;
+ function l([i,n]){return`<a href="#/${i}" ${i==id?'aria-current="page"':''}>${E(n)}</a>`}
+ const ac=$('nav').querySelector('[aria-current]');$('nav').scrollLeft=ac.offsetLeft-60;
+ v?v():vTabla(id);document.title=$('m').querySelector('h1').textContent+' · Radar de bolsa';scrollTo(0,0)}
+addEventListener('hashchange',ruta);
 document.addEventListener('click',e=>{const o=e.target.closest('[data-o]');if(o){const k=o.dataset.o;if(k==ord)asc=!asc;else{ord=k;asc=k=='p'||k=='t'}return pinta()}
  const r=e.target.closest('tr.f');if(r){const t=r.dataset.t;ab.has(t)?ab.delete(t):ab.add(t);pinta();[...document.querySelectorAll('tr.f')].find(x=>x.dataset.t==t)?.querySelector('.ab').focus({preventScroll:true})}});
-document.addEventListener('pointermove',e=>{const s=e.target.closest?.('[data-g]');if(!s)return;const f=D.filas.find(x=>x.t==s.dataset.g),b=s.getBoundingClientRect(),n=f.cierres.length,i=Math.max(0,Math.min(n-1,Math.round((e.clientX-b.left)/b.width*(n-1)))),l=s.querySelector('[data-x]');l.removeAttribute("visibility");l.setAttribute('x1',i*500/(n-1));l.setAttribute('x2',i*500/(n-1));s.previousElementSibling.textContent=F(D.dias[i])+': $'+N(f.cierres[i],2)});
-$('q').oninput=$('lim').onchange=()=>D&&pinta();
-fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;
- $('sub').textContent=`Cierre del ${F(d.fecha)}/${d.fecha.slice(0,4)}. ${N(d.miradas)} acciones analizadas, ${N(d.con_opciones)} con opciones. ${d.sesiones} ${d.sesiones==1?'día guardado':'días guardados'}.`;pinta();
- $('marc').innerHTML='<table><tr><th>Tras</th><th class="r">Casos</th><th class="r">Media</th><th class="r">S&amp;P 500</th><th class="r">Le ganan</th></tr>'+d.marcador.map(m=>`<tr><td>${m.n} sesiones</td><td class="r">${m.casos}</td><td class="r">${P(m.media)}</td><td class="r">${P(m.spy)}</td><td class="r">${m.gana==null?'–':N(m.gana*100)+' %'}</td></tr>`).join('')+'</table>';
- $('dets').innerHTML=d.detecciones.length?'<table><tr><th>Día</th><th>Acción</th><th class="r">Calor</th><th class="r">Precio</th><th class="r">A 5</th><th class="r">A 10</th><th class="r">A 20</th></tr>'+d.detecciones.slice(0,50).map(x=>`<tr><td>${F(x.fecha)}</td><td><b>${E(x.ticker)}</b></td><td class="r">${N(x.calor)}</td><td class="r">$${N(x.precio,2)}</td><td class="r">${P(x.ret_5)}</td><td class="r">${P(x.ret_10)}</td><td class="r">${P(x.ret_20)}</td></tr>`).join('')+'</table>':'<div class="vacio">Todavía ninguna ha superado el umbral.</div>'
-}).catch(()=>{$('sub').textContent='Todavía no hay datos publicados. Aparecerán tras el primer escaneo.'});
+document.addEventListener('pointermove',e=>{const s=e.target.closest?.('[data-g]');if(!s)return;const f=D.acciones[s.dataset.g],b=s.getBoundingClientRect(),n=f.cierres.length,i=Math.max(0,Math.min(n-1,Math.round((e.clientX-b.left)/b.width*(n-1)))),l=s.querySelector('[data-x]');l.removeAttribute('visibility');l.setAttribute('x1',i*500/(n-1));l.setAttribute('x2',i*500/(n-1));s.previousElementSibling.textContent=F(D.dias[i])+': $'+N(f.cierres[i],2)});
+fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{d.estrategias.forEach(e=>e.filas=e.filas.map(f=>({...d.acciones[f.t],...f})));D=d;ruta()})
+.catch(()=>{$('m').innerHTML='<h1>Radar de bolsa</h1><p class="sub">No se han podido cargar los datos. Prueba a recargar la página en unos minutos.</p>'});
 </script></body></html>

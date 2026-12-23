@@ -26,6 +26,14 @@ def acciones(p):
         "precio": c.iloc[-1], "ret1": ret.iloc[-1], "ret5": c.iloc[-1] / c.iloc[-6] - 1,
         "ret20": c.iloc[-1] / c.iloc[-21] - 1, "rvol": rv.iloc[-1], "cierre_pos": pos.iloc[-1],
         "vol_sube_baja": sube / baja.where(baja > 0), "dias_acum": acum.tail(10).sum()})
+    # Para las estrategias de ruptura y de muelle
+    antes = h.shift(1)
+    f["dist60"] = c.iloc[-1] / antes.tail(60).max() - 1
+    f["dist_max"] = c.iloc[-1] / antes.tail(125).max() - 1
+    r10 = (h.rolling(10).max() - l.rolling(10).min()) / c
+    f["compresion"] = r10.iloc[-1] / r10.iloc[-70:-10].median()
+    f["rvol5"] = rv.tail(5).mean()
+    f["sobre_media50"] = c.iloc[-1] > c.tail(50).mean()
     f["nota_accion"] = 100 * (.45 * esc(f.rvol, 1.2, 4) + .25 * f.cierre_pos * (f.rvol > 1.2)
                               + .30 * esc(f.vol_sube_baja.fillna(1), 1, 2.5))
     # Una empresa con opa pactada: salto fuerte y luego el precio clavado. Ya no se va a disparar.

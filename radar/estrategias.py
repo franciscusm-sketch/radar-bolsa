@@ -1,0 +1,112 @@
+"""Las estrategias. Todas usan los mismos datos ya descargados; solo cambia cómo se puntúan (0 a 100).
+
+Para añadir una: escribe su función, apúntala en ESTRATEGIAS y ponla en config.json.
+Las reglas son razonadas, no están optimizadas con datos: el marcador dirá cuáles sirven.
+"""
+import numpy as np
+
+from .notas import esc
+
+
+def general(f):
+    return f.calor
+
+
+def acumulacion(f):
+    n = 100 * (.60 * esc(f.dias_acum, 0, 5) + .25 * esc(f.vol_sube_baja.fillna(1), 1, 2.5)
+               + .15 * (1 - esc(f.ret20.abs(), .05, .20)))
+    return n * np.where(f.ya_movida, .3, 1) * np.where(f.cayendo, .6, 1)
+
+
+def opciones(f):
+    return f.nota_opciones          # vacío si a esa acción no se le han mirado las opciones
+
+
+def ruptura(f):
+    n = 100 * (.45 * esc(f.dist60, -.02, .01) + .35 * esc(f.rvol, 1.2, 3) + .20 * f.cierre_pos)
+    return n.where(f.dist60 >= -.02, 0) * np.where(f.ret5 > .20, .5, 1)
+
+
+def muelle(f):
+    n = 100 * (.50 * (1 - esc(f.compresion, .4, 1)) + .30 * esc(f.dist_max, -.15, -.02)
+               + .20 * (1 - esc(f.rvol5, .7, 1.2)))
+    return n.where(f.sobre_media50, 0)
+
+
+ESTRATEGIAS = {
+    "general": dict(
+        nombre="Radar general", funcion=general,
+        resumen="La mezcla de todo: actividad de hoy y persistencia de los últimos 10 días.",
+        reglas=["La mitad de la nota es la actividad de hoy: volumen de la acción y opciones call.",
+                "La otra mitad es la persistencia: días con volumen alto y precio quieto, y actividad repetida en opciones.",
+                "Resta si ya ha subido más de un 12 % en 5 días o un 35 % en 20, o si cae con fuerza."]),
+    "acumulacion": dict(
+        nombre="Acumulación silenciosa", funcion=acumulacion,
+        resumen="Las dormidas: alguien compra durante días sin que el precio se mueva.",
+        reglas=["60 %: días de los últimos 10 con volumen alto (1,4 veces lo normal) y el precio moviéndose menos de un 2,5 %.",
+                "25 %: más volumen en los días que sube que en los que baja, en 20 días.",
+                "15 %: el precio apenas ha cambiado en 20 días.",
+                "Casi desaparece si la acción ya se ha disparado."]),
+    "opciones": dict(
+        nombre="Opciones call", funcion=opciones,
+        resumen="Apuestas alcistas inusuales en derivados, aunque la acción no se mueva.",
+        reglas=["30 %: volumen de calls frente a lo habitual en esa acción (necesita 5 días guardados; hasta entonces, frente a los contratos abiertos).",
+                "25 %: volumen de calls frente a los contratos ya abiertos.",
+                "25 %: calls frente a puts.",
+                "20 %: calls por encima del precio actual, que solo ganan si sube.",
+                "Con menos de 1.500 calls en el día la nota baja, y con menos de 200 es cero."]),
+    "ruptura": dict(
+        nombre="Ruptura de máximos", funcion=ruptura,
+        resumen="Acciones que superan su máximo de 60 días con volumen: la que ya arranca.",
+        reglas=["45 %: cierra por encima del máximo de los 60 días anteriores, o a menos de un 2 %.",
+                "35 %: volumen de hoy frente a lo normal.",
+                "20 %: cierra en la parte alta del día.",
+                "La mitad de nota si ya ha subido más de un 20 % en 5 días."]),
+    "muelle": dict(
+        nombre="Muelle comprimido", funcion=muelle,
+        resumen="El precio se mueve cada vez menos cerca de máximos, a la espera de decidirse.",
+        reglas=["50 %: el rango de los últimos 10 días es estrecho frente al habitual de esa acción.",
+                "30 %: está cerca de su máximo de 6 meses.",
+                "20 %: el volumen se ha secado en los últimos 5 días.",
+                "Solo cuentan las que están por encima de su media de 50 días.",
+                "No dice hacia dónde romperá: también puede ser hacia abajo."]),
+}
+
+
+def puntuar(f, activas):
+    """Añade una columna e_<id> por estrategia. Una posible opa cerrada no interesa en ninguna."""
+    for i in activas:
+        f["e_" + i] = ESTRATEGIAS[i]["funcion"](f)
+        if i != "general":          # la general ya lo descuenta
+            f["e_" + i] = f["e_" + i] * np.where(f.opa, .1, 1)
+    return f
+
+
+def motivos(r, i):
+    m = []
+    pc = lambda x: f"{abs(x) * 100:.1f} %".replace(".", ",")
+    x_ = lambda x: f"{x:.1f}x".replace(".", ",")
+    if i == "ruptura":
+        m.append(f"supera en un {pc(r.dist60)} su máximo de 60 días" if r.dist60 > 0
+                 else f"a un {pc(r.dist60)} de su máximo de 60 días")
+    if i == "muelle":
+        m.append(f"se mueve un {r.compresion * 100:.0f} % de lo habitual en 10 días")
+        m.append("en su máximo de 6 meses" if r.dist_max >= 0 else f"a un {pc(r.dist_max)} de su máximo de 6 meses")
+        if r.rvol5 < .9:
+            m.append(f"volumen de 5 días en {x_(r.rvol5)} lo normal")
+    if i in ("general", "acumulacion") and r.dias_acum >= 2:
+        m.append(f"{int(r.dias_acum)} de 10 días con volumen alto y precio quieto")
+    if i == "acumulacion" and r.vol_sube_baja >= 1.3:
+        m.append(f"{x_(r.vol_sube_baja)} más volumen al subir que al bajar")
+    if i != "muelle" and r.rvol >= 1.5:
+        m.append(f"volumen {x_(r.rvol)} lo normal")
+    if r.nota_opciones == r.nota_opciones:
+        if r.call_rel >= 1.5:
+            m.append(f"calls {x_(r.call_rel)} lo habitual")
+        if r.call_cuota >= .7 and r.call_vol >= 500:
+            m.append(f"{r.call_cuota * 100:.0f} % de las opciones son calls")
+        if r.contrato:
+            m.append(f"contrato {r.contrato}")
+        if r.dias_oi >= 2:
+            m.append(f"calls abiertas subiendo {int(r.dias_oi)} días")
+    return m

@@ -10,8 +10,13 @@ Cada día de mercado, tras el cierre de Nueva York, busca acciones de EE. UU. co
 ## Cambiar cosas
 Todo está en `config.json`:
 - `telegram_modo`: `siempre` (cada día) o `solo_importante` (solo si hay algo nuevo por encima del umbral).
-- `umbral_aviso`: calor mínimo para avisar.
+- `estrategias`: cuáles están activas, cuáles avisan por Telegram y desde qué nota (`umbral`).
 - `lista_fija`: acciones cuyas opciones se miran siempre.
+
+Al guardar un cambio, la última sesión se recalcula sola con las opciones ya guardadas, sin mandar mensajes. También se puede preparar desde la página, en **Qué escanea**.
+
+## Estrategias
+Están en `radar/estrategias.py`. Para añadir una: escribe su función, apúntala en `ESTRATEGIAS` y ponla en `config.json`.
 
 ## Lanzarlo a mano
 Pestaña **Actions**, **Radar diario**, **Run workflow**.

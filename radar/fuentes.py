@@ -51,8 +51,10 @@ def mercado(cfg) -> pd.DataFrame:
     t["sector"], t["cap"] = "", t.marketCap
     ok = (t.quoteType == "EQUITY") & (t.dinero >= cfg["dinero_negociado_minimo"]) & ~t.nombre.str.contains(NO_ACCION)
     print(f"Mercado: Yahoo dice {total}, recibidas {len(filas)}, pasan el filtro grueso {ok.sum()}")
-    return t[ok].sort_values("dinero", ascending=False)[[
+    t = t[ok].sort_values("dinero", ascending=False)[[
         "nombre", "sector", "cap", "dinero", "resultados", "q_fecha", "q_Close", "q_High", "q_Low", "q_Volume"]]
+    t.attrs["total"] = total
+    return t
 
 
 def precios(tickers, lote=100):
