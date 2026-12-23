@@ -18,19 +18,19 @@ input[type=search]{font:inherit;padding:8px 12px;border:1px solid var(--l);borde
 label{display:flex;gap:6px;align-items:center;color:var(--t2)}
 .caja{background:var(--s);border:1px solid var(--l);border-radius:10px;overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th{font-weight:600;font-size:13px;color:var(--t2);text-align:left;padding:10px;border-bottom:1px solid var(--l);white-space:nowrap}
+th{font-weight:600;font-size:13px;color:var(--t2);text-align:left;padding:10px;border-bottom:1px solid var(--l);vertical-align:bottom}
 td{padding:9px 10px;border-bottom:1px solid var(--l);vertical-align:middle}tr:last-child td{border-bottom:0}
 .r{text-align:right;white-space:nowrap}th button{all:unset;cursor:pointer}th button:focus-visible,.ab:focus-visible{outline:2px solid var(--b);outline-offset:2px}
 tr.f{cursor:pointer}tr.f:hover{background:var(--b0)}.ab{all:unset;cursor:pointer;font-weight:700}
-.n{color:var(--t2);font-size:13px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.n{color:var(--t2);font-size:13px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mv{font-size:13px;color:var(--t2);white-space:nowrap}
-.cal{display:flex;align-items:center;gap:8px}.cal b{width:24px;text-align:right}.m{width:80px;height:8px;border-radius:4px;background:var(--b0)}
+.cal{display:flex;align-items:center;gap:8px}.cal b{width:24px;text-align:right}.m{width:46px;height:8px;border-radius:4px;background:var(--b0)}
 .m i{display:block;height:8px;background:var(--b);border-radius:0 4px 4px 0}
-.act{display:flex;gap:2px}.act i{width:12px;height:18px;border-radius:2px}
+.act{display:flex;gap:2px}.act i{width:8px;height:18px;border-radius:2px}
 .et{display:inline-block;font-size:12px;border:1px solid var(--l);border-radius:20px;padding:1px 8px;margin:2px 4px 0 0;white-space:nowrap}
 .et.nu{background:var(--b0);border-color:var(--b)}
 .det td{background:var(--bg);padding:14px 16px}.det .g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px;max-width:1080px}
-.det ul{margin:6px 0 0;padding-left:18px}.dl{display:grid;grid-template-columns:auto auto;gap:3px 16px;margin-top:10px;width:max-content}.dl span:nth-child(odd){color:var(--t2)}
+.det ul{margin:6px 0 0;padding-left:18px}.dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 16px;margin-top:10px}.dl span:nth-child(odd){color:var(--t2)}
 svg{display:block;width:100%;height:150px;overflow:visible}.tt{height:20px;font-size:13px;color:var(--t2)}
 .bt{font:inherit;padding:8px 14px;border:1px solid var(--l);border-radius:8px;background:var(--s);color:var(--t);cursor:pointer;text-decoration:none;display:inline-block}
 .bt.p{background:#1757ac;border-color:#1757ac;color:#fff}.bt:focus-visible,.lado a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--b);outline-offset:2px}
@@ -44,7 +44,7 @@ svg{display:block;width:100%;height:150px;overflow:visible}.tt{height:20px;font-
 .nota{color:var(--t2);font-size:14px;max-width:75ch}.vacio{padding:26px;color:var(--t2)}
 @media(max-width:900px){.marco{display:block}.lado{position:static;height:auto;display:flex;gap:4px;overflow-x:auto;padding:8px;border-right:0;border-bottom:1px solid var(--l)}
 .lado strong,.lado p{display:none}.lado a{white-space:nowrap}main{padding:18px 14px 50px}.pasos{grid-template-columns:1fr 1fr}}
-@media(max-width:760px){.o{display:none}.det .g{grid-template-columns:1fr}.m{display:none}td,th{padding:8px 5px}.n{max-width:84px}}
+@media(max-width:760px){.o{display:none}.det .g{grid-template-columns:minmax(0,1fr)}.det td{max-width:0}.m{display:none}td,th{padding:8px 5px}.n{max-width:84px}}
 </style></head><body><div class="marco"><nav class="lado" id="nav" aria-label="Secciones"></nav><main id="m"><p class="sub">Cargando…</p></main></div><script>
 const $=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const N=(x,d=0)=>x==null?'–':x.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:'always'});
