@@ -50,7 +50,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PAGINA: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
           FORZAR: ${{ inputs.forzar || contains(github.event.head_commit.message, '[forzar]') }}
-        run: python -m radar.main
+        run: python -m radar.diag; python -m radar.main
       - name: Guardar la base de datos
         run: |
           git config user.name "radar-bolsa"
