@@ -39,7 +39,9 @@ def acciones(p):
     # Una empresa con opa pactada: salto fuerte y luego el precio clavado. Ya no se va a disparar.
     calma = ret.tail(5).abs().max() < .006
     salto = ret.iloc[-120:-5].max() > .12
-    f["opa"] = calma & salto
+    # O bien, aunque el salto quede lejos: diez días clavada, muy por debajo de lo que suele moverse.
+    clavada = (ret.tail(10).abs().max() < .008) & (f.compresion < .25)
+    f["opa"] = (calma & salto) | clavada
     f = f[c.iloc[-1].notna() & c.tail(40).notna().all() & f.rvol.notna()]
     return f, (100 * esc(rv, 1, 3.5)).tail(10)
 

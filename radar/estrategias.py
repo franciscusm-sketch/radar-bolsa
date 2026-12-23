@@ -68,7 +68,7 @@ ESTRATEGIAS = {
         reglas=["50 %: el rango de los últimos 10 días es estrecho frente al habitual de esa acción.",
                 "30 %: está cerca de su máximo de 6 meses.",
                 "20 %: el volumen se ha secado en los últimos 5 días.",
-                "Solo cuentan las que están por encima de su media de 50 días.",
+                "Solo cuentan las que están por encima de su media de 50 días, y se apartan las que tienen el precio clavado, señal de una opa ya pactada.",
                 "No dice hacia dónde romperá: también puede ser hacia abajo."]),
 }
 
