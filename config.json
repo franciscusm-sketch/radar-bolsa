@@ -1,6 +1,6 @@
 {
   "telegram_modo": "siempre",
-  "umbral_aviso": 60,
+  "umbral_aviso": 50,
   "dias_sin_repetir_aviso": 10,
   "max_en_mensaje": 12,
 
