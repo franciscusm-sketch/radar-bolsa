@@ -15,7 +15,7 @@ label{display:flex;gap:6px;align-items:center;color:var(--t2)}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th{font-weight:600;font-size:13px;color:var(--t2);text-align:left;padding:10px;border-bottom:1px solid var(--l);white-space:nowrap}
 td{padding:9px 10px;border-bottom:1px solid var(--l);vertical-align:middle}tr:last-child td{border-bottom:0}
-.r{text-align:right}th button{all:unset;cursor:pointer}th button:focus-visible,.ab:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+.r{text-align:right;white-space:nowrap}th button{all:unset;cursor:pointer}th button:focus-visible,.ab:focus-visible{outline:2px solid var(--b);outline-offset:2px}
 tr.f{cursor:pointer}tr.f:hover{background:var(--b0)}.ab{all:unset;cursor:pointer;font-weight:700}
 .n{color:var(--t2);font-size:13px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mv{font-size:13px;color:var(--t2);white-space:nowrap}
@@ -48,7 +48,7 @@ const C=[['p','#'],['t','Acción'],['calor','Calor'],['hoy','Hoy','r o'],['per',
 const niv=v=>v<10?0:v<30?1:v<50?2:v<75?3:4;
 function mov(f){if(f.ant==null)return'nueva';const d=f.ant-f.p;return d>0?'▲ '+d:d<0?'▼ '+-d:'='}
 function graf(f){const c=f.cierres,w=500,h=140,ok=c.filter(x=>x!=null),a=Math.min(...ok),b=Math.max(...ok),X=i=>i*w/(c.length-1),Y=v=>h-6-(v-a)/((b-a)||1)*(h-14);
-return`<div class="tt" data-tt>Cierre, 60 sesiones: de $${N(a,2)} a $${N(b,2)}</div><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" data-g="${f.t}" role="img" aria-label="Cierre de ${E(f.t)} en 60 sesiones"><line x1="0" x2="${w}" y1="${h}" y2="${h}" stroke="var(--l)" vector-effect="non-scaling-stroke"/><polyline fill="none" stroke="var(--b)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${c.map((v,i)=>v==null?'':X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}"/><line data-x y1="0" y2="${h}" x1="-9" x2="-9" stroke="var(--t2)" vector-effect="non-scaling-stroke"/></svg>`}
+return`<div class="tt" data-tt>Cierre, 60 sesiones: mínimo $${N(a,2)}, máximo $${N(b,2)}</div><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" data-g="${f.t}" role="img" aria-label="Cierre de ${E(f.t)} en 60 sesiones"><line x1="0" x2="${w}" y1="${h}" y2="${h}" stroke="var(--l)" vector-effect="non-scaling-stroke"/><polyline fill="none" stroke="var(--b)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${c.map((v,i)=>v==null?'':X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}"/><line data-x y1="0" y2="${h}" x1="0" x2="0" visibility="hidden" stroke="var(--t2)" vector-effect="non-scaling-stroke"/></svg>`}
 function pinta(){
  $('cab').innerHTML=C.map(([k,n,c])=>`<th class="${c||''}" ${k&&k==ord?`aria-sort="${asc?'ascending':'descending'}"`:''}>${k?`<button data-o="${k}">${n}${k==ord?(asc?' ↑':' ↓'):''}</button>`:n}</th>`).join('');
  const q=$('q').value.trim().toLowerCase();
@@ -62,7 +62,7 @@ function pinta(){
 <div class="dl"><span>Hoy / persistencia</span><span>${N(f.hoy)} / ${N(f.per)}</span><span>Volumen</span><span>${N(f.rvol,1)}x</span><span>Calls / puts</span><span>${N(f.calls)} / ${N(f.puts)}</span><span>Calls abiertas, cambio</span><span>${P(f.oi)}</span><span>1 día / 20 días</span><span>${P(f.r1)} / ${P(f.r20)}</span></div></div><div>${graf(f)}</div></div></td></tr>`:'')).join('')||'<tr><td colspan="10" class="vacio">Ninguna coincide.</td></tr>'}
 document.addEventListener('click',e=>{const o=e.target.closest('[data-o]');if(o){const k=o.dataset.o;if(k==ord)asc=!asc;else{ord=k;asc=k=='p'||k=='t'}return pinta()}
  const r=e.target.closest('tr.f');if(r){const t=r.dataset.t;ab.has(t)?ab.delete(t):ab.add(t);pinta();[...document.querySelectorAll('tr.f')].find(x=>x.dataset.t==t)?.querySelector('.ab').focus({preventScroll:true})}});
-document.addEventListener('pointermove',e=>{const s=e.target.closest?.('[data-g]');if(!s)return;const f=D.filas.find(x=>x.t==s.dataset.g),b=s.getBoundingClientRect(),n=f.cierres.length,i=Math.max(0,Math.min(n-1,Math.round((e.clientX-b.left)/b.width*(n-1)))),l=s.querySelector('[data-x]');l.setAttribute('x1',i*500/(n-1));l.setAttribute('x2',i*500/(n-1));s.previousElementSibling.textContent=F(D.dias[i])+': $'+N(f.cierres[i],2)});
+document.addEventListener('pointermove',e=>{const s=e.target.closest?.('[data-g]');if(!s)return;const f=D.filas.find(x=>x.t==s.dataset.g),b=s.getBoundingClientRect(),n=f.cierres.length,i=Math.max(0,Math.min(n-1,Math.round((e.clientX-b.left)/b.width*(n-1)))),l=s.querySelector('[data-x]');l.removeAttribute("visibility");l.setAttribute('x1',i*500/(n-1));l.setAttribute('x2',i*500/(n-1));s.previousElementSibling.textContent=F(D.dias[i])+': $'+N(f.cierres[i],2)});
 $('q').oninput=$('lim').onchange=()=>D&&pinta();
 fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;
  $('sub').textContent=`Cierre del ${F(d.fecha)}/${d.fecha.slice(0,4)}. ${N(d.miradas)} acciones analizadas, ${N(d.con_opciones)} con opciones. ${d.sesiones} ${d.sesiones==1?'día guardado':'días guardados'}.`;pinta();
