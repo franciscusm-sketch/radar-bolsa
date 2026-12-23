@@ -29,7 +29,7 @@
     "squeeze": {
       "activa": true,
       "avisar": false,
-      "umbral": 65
+      "umbral": 70
     }
   },
   "dias_sin_repetir_aviso": 10,

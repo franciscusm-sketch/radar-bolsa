@@ -110,6 +110,7 @@ def leer_cortos(tickers, hilos):
     print(f"Cortos: {len(pedir)} consultadas, errores {dict(Counter(r for r in res.values() if isinstance(r, str)))}; "
           f"{v.corto_pct.notna().sum()} con dato, {(v.corto_pct >= .08).sum()} desde el 8 %; "
           f"fechas {v.corto_fecha.value_counts().head(3).to_dict()}")
+    v = v[~(v.corto_pct > 1)]      # más del 100 % en corto casi siempre es un dato mal calculado
     v["corto_cambio"] = v.corto_acc / v.corto_antes.where(v.corto_antes > 0) - 1
     return v[["corto_pct", "corto_dias", "corto_cambio", "corto_fecha"]]
 
@@ -231,7 +232,7 @@ def main():
         ult = p[k].iloc[-1].copy()
         p[k] = p[k].ffill(limit=1)
         p[k].iloc[-1] = ult
-    f, actividad = notas.acciones(p)
+    f, actividad = notas.acciones(p, uni.index[:cfg["max_acciones"]])
     f = f.drop(index="SPY", errors="ignore")
     print(f"Con precios válidos: {len(f)}")
     if len(f) < 300:

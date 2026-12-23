@@ -81,12 +81,12 @@ ESTRATEGIAS = {
     "squeeze": dict(
         nombre="Short squeeze", funcion=squeeze,
         resumen="Muchos apostando a la baja y el precio subiendo: si se ven obligados a recomprar, aceleran la subida.",
-        reglas=["35 %: parte de las acciones en circulación que está vendida en corto. Cuenta desde el 8 % y da el máximo con un 30 %.",
+        reglas=["35 %: parte de las acciones en circulación que está vendida en corto. Solo se miran las que más tienen, y da el máximo con un 30 %.",
                 "15 %: días que tardarían los cortos en recomprar con el volumen normal, de 2 a 8.",
                 "20 %: volumen de hoy frente a lo normal.",
                 "15 %: subida de los últimos 5 días. Si está cayendo, la nota baja un 40 %.",
                 "15 %: cercanía al máximo de 60 días, donde más duele estar corto.",
-                "Las posiciones cortas se publican dos veces al mes y con retraso: pueden haber cambiado.",
+                "Las posiciones cortas se publican dos veces al mes y con retraso: pueden haber cambiado. Se descartan las que pasan del 100 %, casi siempre un error.",
                 "Muchos cortos también pueden significar que la empresa tiene problemas de verdad."]),
 }
 

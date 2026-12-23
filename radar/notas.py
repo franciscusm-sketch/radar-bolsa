@@ -8,14 +8,16 @@ def esc(x, a, b):
     return ((x - a) / (b - a)).clip(0, 1) if hasattr(x, "clip") else float(np.clip((x - a) / (b - a), 0, 1))
 
 
-def acciones(p):
+def acciones(p, base=None):
+    """base: acciones que marcan qué es un día normal de mercado (las más negociadas)."""
     c, h, l, v = p["Close"], p["High"], p["Low"], p["Volume"]
     ret = c.pct_change(fill_method=None)
     media = v.shift(1).rolling(20, min_periods=15).mean()
     rv = v / media.where(media > 0)
     # Se divide por el día del mercado: así un día raro para todos (vencimientos,
     # media sesión, reajuste de índices) no enciende todas las alarmas a la vez.
-    rv = rv.div(rv.median(axis=1).clip(lower=.2), axis=0)
+    ref = rv if base is None else rv[rv.columns.intersection(base)]
+    rv = rv.div(ref.median(axis=1).clip(lower=.2), axis=0)
     rango = (h - l)
     pos = ((c - l) / rango.where(rango > 0)).fillna(.5)
     quieto = ret.abs() <= .025
