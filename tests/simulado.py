@@ -16,12 +16,18 @@ r[-40, 1] = .3; r[-39:, 1] = rng.normal(0, .001, 39); vol[-12:, 1] *= 3  # T001:
 r[-1, 3] = .05; vol[-1, 3] *= 4; r[-75:-1, 3] = rng.normal(0, .003, 74)   # T003: rompe
 r[-3:, 2] = .1; vol[-3:, 2] *= 5                                    # T002: ya disparada
 c = pd.DataFrame(50 * np.exp(np.cumsum(r, 0)), D, T + ["SPY"])
-tope = [130]
+tope, HUECO = [130], None
+def por_horas(ts):
+    k = c.iloc[max(0, tope[0] - 5):tope[0]][[t for t in dict.fromkeys(ts) if t in c]]
+    v = pd.DataFrame(vol, D, c.columns).loc[k.index, k.columns]
+    return {"Close": k, "High": k * 1.01, "Low": k * .99, "Volume": v * .6}
 def precios(ts):
     k = c.iloc[:tope[0]][[t for t in dict.fromkeys(ts) if t in c]]
     v = pd.DataFrame(vol, D, c.columns).loc[k.index, k.columns]
     if len(k.columns) > 1:
         k = k.copy(); k.iloc[-1, :300] = np.nan; v.iloc[-1, :300] = np.nan
+    if HUECO in k.index:              # Yahoo pierde un día entero
+        k, v = k.drop(HUECO), v.drop(HUECO)
     return {"Close": k, "High": k * 1.01, "Low": k * .99, "Volume": v}
 def opciones(t, hoy, spot):
     x = 8 if t == "T000" else 1
@@ -32,7 +38,7 @@ def opciones(t, hoy, spot):
     r = fuentes.resumir(calls, b(45, 500, 2000), spot, hoy)
     assert r["call_vol"] < 9999, "volumen antiguo contado"
     return r
-fuentes.precios, fuentes.opciones = precios, opciones
+fuentes.precios, fuentes.opciones, fuentes.por_horas = precios, opciones, por_horas
 def mercado(cfg):
     u, i = pd.DataFrame({"nombre": "Empresa " + pd.Index(T), "sector": "Prueba", "cap": 1e9, "dinero": 1e8, "resultados": "2026-10-13"}, index=T), tope[0] - 1
     u["q_fecha"] = str(D[i].date())
@@ -40,6 +46,7 @@ def mercado(cfg):
     u["q_Close"], u["q_High"], u["q_Low"], u["q_Volume"] = x, x * 1.01, x * .99, vol[i, :N]
     return u
 fuentes.mercado = mercado
+m.PRECIOS = sal / "precios"
 m.DIARIO, m.DETEC, m.WEB = sal / "diario", sal / "det.csv", sal / "data.json"
 enviados = []; telegram.enviar = enviados.append
 from datetime import datetime
@@ -63,5 +70,20 @@ m.reloj = lambda: datetime(2026, 12, 23, 12, 0, tzinfo=m.NY)       # bolsa abier
 fuentes.opciones, m.huella = no, lambda: "otra"
 m.main(); assert len(enviados) == n
 a, b = json.loads(antes), json.loads(m.WEB.read_text())
-assert a["estrategias"] == b["estrategias"] and a["detecciones"] == b["detecciones"], "recalcular cambia el resultado"
+for x, y in zip(a["estrategias"], b["estrategias"]):      # solo se admite la diferencia de redondear lo guardado
+    y = {z["t"]: z["nota"] for z in y["filas"]}
+    assert all(abs(z["nota"] - y[z["t"]]) < .3 for z in x["filas"][:20]), "recalcular cambia el resultado"
+claves = lambda d: {(x["fecha"], x["estrategia"], x["ticker"]) for x in d["detecciones"]}
+assert claves(a) == claves(b)
+# Con el último día perdido en el histórico, y con y sin precios propios, sale casi lo mismo.
+import shutil
+HUECO, buena = D[159], {x["t"]: x["nota"] for x in a["estrategias"][3]["filas"]}
+for n, borrar in enumerate((False, True)):
+    if borrar:
+        shutil.rmtree(m.PRECIOS)
+    fuentes.mercado = lambda cfg: mercado(cfg).assign(q_fecha="2030-01-01")
+    m.huella = lambda: f"hueco{n}"
+    m.main()
+    z = {x["t"]: x["nota"] for x in json.loads(m.WEB.read_text())["estrategias"][3]["filas"]}
+    assert all(abs(z[t] - buena[t]) < 1 for t in list(buena)[:20]), "tapar el hueco cambia las notas"
 print(enviados[-1]); print("TODO BIEN")

@@ -17,6 +17,7 @@ from . import estrategias, fuentes, notas, telegram
 from .estrategias import ESTRATEGIAS, motivos
 
 RAIZ = Path(__file__).resolve().parent.parent
+PRECIOS = RAIZ / "data/precios"
 DIARIO, DETEC, WEB = RAIZ / "data/diario", RAIZ / "data/detecciones.csv", RAIZ / "docs/data.json"
 NY = ZoneInfo("America/New_York")
 PAGINA = os.getenv("PAGINA", "")
@@ -36,6 +37,46 @@ def huella():
     for a in [RAIZ / "config.json", *sorted((RAIZ / "radar").glob("*.py"))]:
         h.update(a.read_bytes())
     return h.hexdigest()[:16]
+
+
+def tapar_huecos(p):
+    """Yahoo a veces pierde un día entero del histórico. Se tapa con los precios guardados aquí o, si no, por horas."""
+    c = p["Close"]
+    for d in c.index:
+        falta = c.columns[c.loc[d].isna()]
+        ruta = PRECIOS / f"{d:%Y-%m-%d}.csv.gz"
+        if len(falta) < .2 * c.shape[1] or not ruta.exists():
+            continue
+        g = pd.read_csv(ruta, keep_default_na=False, na_values=[""]).set_index("ticker").reindex(falta)
+        # Si ha habido un split desde entonces, el precio guardado ya no encaja: se deja vacío.
+        cerca = c[falta].ffill().bfill().loc[d]
+        g = g[(np.log(g.Close / cerca).abs() < .4)]
+        for k in p:
+            p[k].loc[d, g.index] = g[k].values
+        print(f"Hueco del {d:%d/%m}: {len(g)} acciones con los precios guardados")
+    c = p["Close"]
+    malos = [d for d in c.index[-5:] if c.loc[d].isna().mean() > .2]
+    if malos:
+        h = fuentes.por_horas(c.columns)
+        if h is None:
+            return
+        comun = [d for d in h["Volume"].index if d in c.index and d not in malos]
+        escala = (p["Volume"].loc[comun] / h["Volume"].loc[comun].where(lambda x: x > 0)).median() if comun else 1
+        for d in malos:
+            if d not in h["Close"].index:
+                continue
+            t = c.columns[c.loc[d].isna()].intersection(h["Close"].columns)
+            for k in p:
+                x = h[k].loc[d, t]
+                p[k].loc[d, t] = (x * escala.reindex(t) if k == "Volume" and comun else x).values
+            print(f"Hueco del {d:%d/%m}: {len(t)} acciones reconstruidas con datos por horas")
+
+
+def guardar_precios(p, fecha):
+    PRECIOS.mkdir(parents=True, exist_ok=True)
+    d = pd.DataFrame({k: v.iloc[-1] for k, v in p.items()}).dropna().round(4)
+    d["Volume"] = d.Volume.astype("int64")
+    d.rename_axis("ticker").to_csv(PRECIOS / f"{fecha}.csv.gz", compression={"method": "gzip", "mtime": 0})
 
 
 def leer_dia(fecha):
@@ -97,11 +138,16 @@ def main():
     if not activas:
         raise RuntimeError("No hay ninguna estrategia activa en config.json")
 
-    spy = fuentes.precios(["SPY"])["Close"]
+    # Las sesiones se sacan del SPY, juntando diario y por horas por si a uno le falta algún día.
+    pspy = fuentes.precios(["SPY"])
+    hspy = fuentes.por_horas(["SPY"])
+    dias = pspy["Close"].dropna(how="all").index
+    if hspy is not None:
+        dias = dias.union(hspy["Close"].index)
     abierto = ahora.weekday() < 5 and hora(9, 25) <= ahora.time() <= hora(16, 20)
     if abierto:   # lo de hoy está a medias: se trabaja con la última sesión cerrada
-        spy = spy[spy.index.strftime("%Y-%m-%d") < ahora.strftime("%Y-%m-%d")]
-    fecha = spy.index[-1].strftime("%Y-%m-%d")
+        dias = dias[dias.strftime("%Y-%m-%d") < ahora.strftime("%Y-%m-%d")]
+    fecha = dias[-1].strftime("%Y-%m-%d")
     guardado, marca = leer_dia(fecha), huella()
     hecha = len(guardado) > 0
     try:
@@ -124,18 +170,24 @@ def main():
     vivas = det[det.ret_20.isna()].ticker.tolist()
     lista = uni.index[:cfg["max_acciones"]].tolist() + cfg["lista_fija"] + vivas + ["SPY"]
     p = fuentes.precios(lista)
-    # Solo sesiones cerradas, según el SPY pedido al principio: a primera hora Yahoo
-    # ya puede traer una fila de hoy, a medias, para algunas acciones.
     print("Últimas filas:", {d.strftime("%Y-%m-%d"): int(n) for d, n in p["Close"].tail(3).notna().sum(axis=1).items()})
-    p = {k: v.reindex(spy.index) for k, v in p.items()}
+    # Solo sesiones cerradas: Yahoo ya puede traer una fila de hoy, a medias.
+    p = {k: v.reindex(dias).astype(float) for k, v in p.items()}
+    for k in p:
+        p[k]["SPY"] = pspy[k]["SPY"].reindex(dias)
     q = uni[uni.q_fecha == fecha]
     faltan = [t for t in p["Close"].columns[p["Close"].iloc[-1].isna()] if t in q.index]
     for k in p:
-        p[k] = p[k].astype(float)
-        p[k].loc[p[k].index[-1], faltan] = pd.to_numeric(q.loc[faltan, "q_" + k]).values
+        p[k].loc[dias[-1], faltan] = pd.to_numeric(q.loc[faltan, "q_" + k]).values
     print(f"Última sesión completada con la cotización en {len(faltan)} acciones")
+    tapar_huecos(p)
+    if recalcular:      # el cierre guardado en su día es el oficial
+        x = guardado.precio[guardado.index.isin(p["Close"].columns)]
+        p["Close"].loc[dias[-1], x.index] = x.values
     if p["Close"].iloc[-1].notna().mean() < .8:
         raise RuntimeError("Faltan los precios de la última sesión en muchas acciones")
+    if not recalcular or not (PRECIOS / f"{fecha}.csv.gz").exists():
+        guardar_precios(p, fecha)
     f, actividad = notas.acciones(p)
     f = f.drop(index="SPY", errors="ignore")
     print(f"Con precios válidos: {len(f)}")

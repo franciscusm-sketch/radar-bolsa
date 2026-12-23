@@ -89,6 +89,31 @@ def precios(tickers, lote=100):
     return {k: d[k] for k in ("Close", "High", "Low", "Volume")}
 
 
+def por_horas(tickers, lote=100):
+    """Últimos cinco días reconstruidos desde datos de 60 minutos, para tapar huecos del histórico diario.
+
+    El volumen por horas no incluye las subastas, así que sale más bajo que el diario: hay que escalarlo.
+    """
+    import yfinance as yf
+    trozos, tickers = [], list(dict.fromkeys(tickers))
+    for i in range(0, len(tickers), lote):
+        try:
+            d = yf.download(tickers[i:i + lote], period="5d", interval="60m", auto_adjust=True, progress=False,
+                            threads=4, group_by="column", multi_level_index=True)
+        except Exception as e:  # yfinance lanza errores muy variados
+            print("  Yahoo por horas:", type(e).__name__)
+            continue
+        if len(d):
+            trozos.append(d.loc[:, d.columns.get_level_values(1).isin(d["Close"].dropna(axis=1, how="all").columns)])
+        time.sleep(1)
+    if not trozos:
+        return None
+    d = pd.concat(trozos, axis=1).sort_index()
+    dia = pd.DatetimeIndex(d.index.tz_convert("America/New_York").date)
+    como = {"Close": "last", "High": "max", "Low": "min", "Volume": "sum"}
+    return {k: d[k].groupby(dia).agg(v) for k, v in como.items()}
+
+
 def _elegir(vencimientos, hoy, dias=100, tope=6):
     """Vencimientos a mirar: los próximos 100 días; si hay muchos, los 3 primeros y los mensuales."""
     v = [x for x in vencimientos if 0 <= (date.fromisoformat(x) - hoy).days <= dias]
