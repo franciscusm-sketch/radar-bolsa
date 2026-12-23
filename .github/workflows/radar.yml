@@ -60,7 +60,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs
-      - uses: actions/deploy-pages@v4
+      - name: Publicar la página
+        id: publicar
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      # GitHub a veces tarda en ver el archivo recién subido: se espera y se reintenta.
+      - if: steps.publicar.outcome == 'failure'
+        run: sleep 60
+      - name: Publicar la página (reintento)
+        if: steps.publicar.outcome == 'failure'
+        uses: actions/deploy-pages@v4
       - name: Avisar si algo ha fallado
         if: failure()
         env:
