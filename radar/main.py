@@ -19,10 +19,11 @@ from .estrategias import ESTRATEGIAS, motivos
 RAIZ = Path(__file__).resolve().parent.parent
 PRECIOS = RAIZ / "data/precios"
 DIARIO, DETEC, WEB = RAIZ / "data/diario", RAIZ / "data/detecciones.csv", RAIZ / "docs/data.json"
+CORTOS = RAIZ / "data/cortos.csv"
 NY = ZoneInfo("America/New_York")
 PAGINA = os.getenv("PAGINA", "")
 COLS = ["fecha", "ticker", "puesto", "calor", "nota_hoy", "persistencia", "nota_accion", "nota_opciones", "precio",
-        "ret1", "ret5", "ret20", "rvol", "dias_acum", "dias_opc", "dias_oi", "call_vol", "put_vol", "call_oi",
+        "ret1", "ret5", "ret20", "rvol", "dias_acum", "dias_opc", "dias_oi", "corto_pct", "corto_dias", "call_vol", "put_vol", "call_oi",
         "put_oi", "call_oi_cambio", "call_rel", "otm_pct", "oi_venc", "contrato"] + ["e_" + i for i in ESTRATEGIAS if i != "general"]
 DE_OPCIONES = ["call_vol", "put_vol", "call_oi", "put_oi", "otm_pct", "oi_venc", "contrato"]
 
@@ -45,19 +46,22 @@ def tapar_huecos(p):
     for d in c.index:
         falta = c.columns[c.loc[d].isna()]
         ruta = PRECIOS / f"{d:%Y-%m-%d}.csv.gz"
-        if len(falta) < .2 * c.shape[1] or not ruta.exists():
+        if not len(falta) or not ruta.exists():
             continue
         g = pd.read_csv(ruta, keep_default_na=False, na_values=[""]).set_index("ticker").reindex(falta)
         # Si ha habido un split desde entonces, el precio guardado ya no encaja: se deja vacío.
         cerca = c[falta].ffill().bfill().loc[d]
         g = g[(np.log(g.Close / cerca).abs() < .4)]
+        if not len(g):
+            continue
         for k in p:
             p[k].loc[d, g.index] = g[k].values
         print(f"Hueco del {d:%d/%m}: {len(g)} acciones con los precios guardados")
     c = p["Close"]
-    malos = [d for d in c.index[-5:] if c.loc[d].isna().mean() > .2]
+    # Un día falta de verdad si lo han perdido muchas; se piden por horas solo las que siguen sin él.
+    malos = [d for d in c.index[-5:] if c.loc[d].isna().sum() >= 20]
     if malos:
-        h = fuentes.por_horas(c.columns)
+        h = fuentes.por_horas(c.columns[c.loc[malos].isna().any()])
         if h is None:
             return
         comun = [d for d in h["Volume"].index if d in c.index and d not in malos]
@@ -72,11 +76,42 @@ def tapar_huecos(p):
             print(f"Hueco del {d:%d/%m}: {len(t)} acciones reconstruidas con datos por horas")
 
 
-def guardar_precios(p, fecha):
+def guardar_precios(p, fecha, conservar):
     PRECIOS.mkdir(parents=True, exist_ok=True)
     d = pd.DataFrame({k: v.iloc[-1] for k, v in p.items()}).dropna().round(4)
     d["Volume"] = d.Volume.astype("int64")
-    d.rename_axis("ticker").to_csv(PRECIOS / f"{fecha}.csv.gz", compression={"method": "gzip", "mtime": 0})
+    ruta = PRECIOS / f"{fecha}.csv.gz"
+    if conservar and ruta.exists():     # al recalcular solo se añaden las acciones nuevas
+        v = pd.read_csv(ruta, keep_default_na=False, na_values=[""]).set_index("ticker")
+        d = pd.concat([v, d[~d.index.isin(v.index)]])
+    d.rename_axis("ticker").to_csv(ruta, compression={"method": "gzip", "mtime": 0})
+
+
+def leer_cortos(tickers, hilos):
+    """Posiciones cortas, guardadas en data/cortos.csv. Como cambian dos veces al mes, se refrescan cada 5 días."""
+    cols = ["corto_pct", "corto_dias", "corto_acc", "corto_antes", "corto_fecha", "consultado"]
+    v = pd.DataFrame(columns=cols)
+    if CORTOS.exists():
+        v = pd.read_csv(CORTOS, keep_default_na=False, na_values=[""]).set_index("ticker").reindex(columns=cols)
+    hoy = reloj().strftime("%Y-%m-%d")
+    limite = (reloj() - timedelta(days=5)).strftime("%Y-%m-%d")
+    frescos = set(v.index[v.consultado.astype(str) > limite])
+    pedir = [t for t in dict.fromkeys(tickers) if t not in frescos]
+    with ThreadPoolExecutor(hilos) as ex:
+        res = dict(zip(pedir, ex.map(fuentes.cortos, pedir)))
+    n = pd.DataFrame.from_dict({t: r | {"consultado": hoy} for t, r in res.items() if isinstance(r, dict)}, orient="index")
+    if len(n):
+        n = n.reindex(columns=cols)
+        v = pd.concat([v[~v.index.isin(n.index)], n]) if len(v) else n
+        v.sort_index().rename_axis("ticker").to_csv(CORTOS)
+    v = v[v.index.isin(tickers)].copy()
+    for c in cols[:4]:
+        v[c] = pd.to_numeric(v[c], errors="coerce")
+    print(f"Cortos: {len(pedir)} consultadas, errores {dict(Counter(r for r in res.values() if isinstance(r, str)))}; "
+          f"{v.corto_pct.notna().sum()} con dato, {(v.corto_pct >= .08).sum()} desde el 8 %; "
+          f"fechas {v.corto_fecha.value_counts().head(3).to_dict()}")
+    v["corto_cambio"] = v.corto_acc / v.corto_antes.where(v.corto_antes > 0) - 1
+    return v[["corto_pct", "corto_dias", "corto_cambio", "corto_fecha"]]
 
 
 def leer_dia(fecha):
@@ -168,7 +203,11 @@ def main():
     det = det[det.fecha != fecha]
     uni = fuentes.mercado(cfg)
     vivas = det[det.ret_20.isna()].ticker.tolist()
-    lista = uni.index[:cfg["max_acciones"]].tolist() + cfg["lista_fija"] + vivas + ["SPY"]
+    # Para el short squeeze: las que más cortos tienen, aunque no estén entre las más negociadas.
+    cortas = []
+    if "squeeze" in activas:
+        cortas = [t for t in fuentes.muy_cortas(cfg) if t in uni.index][:cfg["max_cortas"]]
+    lista = uni.index[:cfg["max_acciones"]].tolist() + cfg["lista_fija"] + cortas + vivas + ["SPY"]
     p = fuentes.precios(lista)
     print("Últimas filas:", {d.strftime("%Y-%m-%d"): int(n) for d, n in p["Close"].tail(3).notna().sum(axis=1).items()})
     # Solo sesiones cerradas: Yahoo ya puede traer una fila de hoy, a medias.
@@ -186,13 +225,23 @@ def main():
         p["Close"].loc[dias[-1], x.index] = x.values
     if p["Close"].iloc[-1].notna().mean() < .8:
         raise RuntimeError("Faltan los precios de la última sesión en muchas acciones")
-    if not recalcular or not (PRECIOS / f"{fecha}.csv.gz").exists():
-        guardar_precios(p, fecha)
+    guardar_precios(p, fecha, conservar=recalcular)
+    # Si aun así a alguna le falta un día suelto, se arrastra el precio anterior (el volumen queda vacío).
+    for k in ("Close", "High", "Low"):
+        ult = p[k].iloc[-1].copy()
+        p[k] = p[k].ffill(limit=1)
+        p[k].iloc[-1] = ult
     f, actividad = notas.acciones(p)
     f = f.drop(index="SPY", errors="ignore")
     print(f"Con precios válidos: {len(f)}")
     if len(f) < 300:
         raise RuntimeError(f"Solo {len(f)} acciones con datos: no es fiable, no se publica")
+
+    vacio = pd.DataFrame(columns=["corto_pct", "corto_dias", "corto_cambio", "corto_fecha"])
+    f = f.join(leer_cortos([t for t in cortas if t in f.index], cfg["hilos_opciones"]) if cortas else vacio)
+    f["corto_fecha"] = f.corto_fecha.astype(object).where(f.corto_fecha.notna(), "")
+    for c in ("corto_pct", "corto_dias", "corto_cambio"):
+        f[c] = pd.to_numeric(f[c], errors="coerce")
 
     # A quién se le miran las opciones: fijas, las calientes de estos días, las que
     # acumulan, las de volumen raro y las más negociadas (por si solo se mueven en opciones).
@@ -202,6 +251,7 @@ def main():
                .groupby("ticker").calor.max().nlargest(90).index.tolist())
     f2 = f[~f.opa]
     orden = (cfg["lista_fija"] + cal + f2.assign(x=f2.dias_acum * 12 + f2.nota_accion).nlargest(170, "x").index.tolist()
+             + (f2.assign(x=estrategias.squeeze(f2)).nlargest(30, "x").index.tolist() if cortas else [])
              + uni.index[:100].tolist() + f2.nlargest(300, "nota_accion").index.tolist())
     orden = [t for t in dict.fromkeys(orden) if t in f.index][:cfg["max_opciones"]]
     ses = datetime.strptime(fecha, "%Y-%m-%d").date()
@@ -229,7 +279,7 @@ def main():
     f = f.join(con[[c for c in con if c not in f]])
     for c in ("contrato", "oi_venc"):
         f[c] = f[c].astype(object).where(f[c].notna(), "").astype(str)
-    for c in f.columns.difference(["contrato", "oi_venc", "opa", "sobre_media50"]):
+    for c in f.columns.difference(["contrato", "oi_venc", "opa", "sobre_media50", "corto_fecha"]):
         f[c] = pd.to_numeric(f[c], errors="coerce")
     f = notas.calor(f, previo)
     f = estrategias.puntuar(f, activas)
@@ -283,7 +333,7 @@ def main():
             "rvol": num(r.rvol, 2), "dac": num(r.dias_acum, 0), "vsb": num(r.vol_sube_baja, 2), "d60": num(r.dist60),
             "dmx": num(r.dist_max), "com": num(r.compresion, 3), "rv5": num(r.rvol5, 2), "cpo": num(r.cierre_pos, 2),
             "calls": num(r.call_vol, 0), "puts": num(r.put_vol, 0), "voi": num(r.call_voi, 3),
-            "cuo": num(r.call_cuota, 3), "oi": num(r.call_oi_cambio), "res": r.resultados, "act": act,
+            "cuo": num(r.call_cuota, 3), "cpc": num(r.corto_pct), "cdi": num(r.corto_dias, 1), "cca": num(r.corto_cambio, 3), "cfe": r.corto_fecha, "oi": num(r.call_oi_cambio), "res": r.resultados, "act": act,
             "et": [n for n, s in (("Ya se ha movido", r.ya_movida), ("Cayendo", r.cayendo), ("Posible opa", r.opa)) if s],
             "cierres": [num(x, 2) for x in p["Close"][t].tail(60)]}
 

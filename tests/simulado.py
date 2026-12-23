@@ -46,7 +46,13 @@ def mercado(cfg):
     u["q_Close"], u["q_High"], u["q_Low"], u["q_Volume"] = x, x * 1.01, x * .99, vol[i, :N]
     return u
 fuentes.mercado = mercado
-m.PRECIOS = sal / "precios"
+fuentes.muy_cortas = lambda cfg: ["T003", "T010", "T011", "NOEXISTE"]
+pedidas = []
+def cortos(t):
+    pedidas.append(t)
+    return {"T011": "YFError"}.get(t) or {"corto_pct": .3, "corto_dias": 7, "corto_acc": 120, "corto_antes": 100, "corto_fecha": "2026-11-30"}
+fuentes.cortos = cortos
+m.PRECIOS, m.CORTOS = sal / "precios", sal / "cortos.csv"
 m.DIARIO, m.DETEC, m.WEB = sal / "diario", sal / "det.csv", sal / "data.json"
 enviados = []; telegram.enviar = enviados.append
 from datetime import datetime
@@ -61,6 +67,8 @@ assert f.groupby("fecha").ticker.apply(lambda s: s.is_unique).all()
 assert f.fecha.nunique() == 31 and pd.read_csv(m.DETEC).ret_5.notna().any()
 assert u.e_ruptura.idxmax() == "T003", "la que rompe debería ir primera en ruptura"
 assert (u.loc["T001", ["e_acumulacion", "e_muelle"]] < 15).all(), "la opa no debe salir en ninguna"
+assert u.e_squeeze.idxmax() == "T003" and u.e_squeeze.notna().sum() == 2, "squeeze"
+assert pedidas.count("T003") == 1, "los cortos se deben guardar y no volver a pedir"
 # Repetir sin cambios no hace nada; con cambios recalcula sin pedir opciones ni mandar mensajes.
 import json
 antes, n = m.WEB.read_text(), len(enviados)

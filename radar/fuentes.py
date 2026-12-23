@@ -57,6 +57,51 @@ def mercado(cfg) -> pd.DataFrame:
     return t
 
 
+def muy_cortas(cfg):
+    """Acciones con al menos un 8 % del capital en circulación vendido en corto, según el buscador de Yahoo."""
+    import yfinance as yf
+    from yfinance import EquityQuery as Q
+    for minimo in (8, .08):          # por si Yahoo lo expresa en % o en tanto por uno
+        q = Q("and", [Q("eq", ["region", "us"]), Q("is-in", ["exchange", "NMS", "NYQ", "ASE", "NGM", "NCM"]),
+                      Q("gt", ["intradayprice", cfg["precio_minimo"]]),
+                      Q("gt", ["intradaymarketcap", cfg["capitalizacion_minima"]]),
+                      Q("gt", ["short_percentage_of_float.value", minimo])])
+        t, total = [], None
+        while total is None or len(t) < total:
+            try:
+                d = yf.screen(q, offset=len(t), size=250, sortField="short_percentage_of_float.value", sortAsc=False)
+            except Exception as e:  # yfinance lanza errores muy variados
+                print("  buscador de cortos:", type(e).__name__, str(e)[:120])
+                break
+            nuevas = d.get("quotes") or []
+            total = d.get("total") or 0
+            t += [x["symbol"] for x in nuevas]
+            if not nuevas:
+                break
+            time.sleep(1)
+        print(f"Buscador de cortos (> {minimo}): {len(t)} acciones")
+        if t:
+            return t
+    return []
+
+
+def cortos(ticker):
+    """Posiciones cortas de una acción. Las bolsas las publican dos veces al mes y con unos días de retraso."""
+    import yfinance as yf
+    for intento in range(2):
+        try:
+            i = yf.Ticker(ticker).info
+            f = i.get("dateShortInterest")
+            return {"corto_pct": i.get("shortPercentOfFloat"), "corto_dias": i.get("shortRatio"),
+                    "corto_acc": i.get("sharesShort"), "corto_antes": i.get("sharesShortPriorMonth"),
+                    "corto_fecha": pd.Timestamp(f, unit="s").strftime("%Y-%m-%d") if f else ""}
+        except Exception as e:  # yfinance lanza errores muy variados
+            nombre = type(e).__name__
+            if intento or "RateLimit" not in nombre:
+                return nombre
+            time.sleep(60)
+
+
 def precios(tickers, lote=100):
     """Seis meses de cierres, máximos, mínimos y volumen (Yahoo Finance)."""
     import yfinance as yf

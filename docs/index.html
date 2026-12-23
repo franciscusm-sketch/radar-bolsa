@@ -53,10 +53,10 @@ let D,V,ord='p',asc=true,CF;const ab=new Set();
 const repo=()=>'https://github.com/'+(D.repo||'franciscusm-sketch/radar-bolsa');
 // Columnas propias de cada estrategia: [clave, título, formato]
 const PROP={general:[['hoy','Hoy',N],['per','Persistencia',N]],acumulacion:[['dac','Días quietos',N],['vsb','Sube/baja',X]],opciones:[['cuo','% calls',Q],['voi','Frente a abiertas',Q]],
- ruptura:[['d60','Sobre máx. 60 d',P],['cpo','Cierre del día',Q]],muelle:[['com','Rango',Q],['dmx','Hasta máx. 6 m',P]]};
+ ruptura:[['d60','Sobre máx. 60 d',P],['cpo','Cierre del día',Q]],muelle:[['com','Rango',Q],['dmx','Hasta máx. 6 m',P]],squeeze:[['cpc','% en corto',x=>x==null?'–':N(x*100,1)+' %'],['cdi','Días para recomprar',x=>N(x,1)]]};
 const AYUDA={general:'<b>Hoy</b>: volumen y opciones de la última sesión. <b>Persistencia</b>: actividad repetida en 10 días.',acumulacion:'<b>Días quietos</b>: de los últimos 10, cuántos con volumen alto y precio quieto. <b>Sube/baja</b>: volumen de los días que sube entre el de los que baja.',
  opciones:'<b>% calls</b>: parte de las opciones negociadas que son calls. <b>Frente a abiertas</b>: calls negociadas hoy entre las que ya había abiertas. No se sabe si se compraron o se vendieron.',
- ruptura:'<b>Sobre máx. 60 d</b>: distancia al máximo de los 60 días anteriores. <b>Cierre del día</b>: 100 % es cerrar en lo más alto de la sesión.',muelle:'<b>Rango</b>: cuánto se mueve en 10 días frente a lo suyo habitual; menos es más comprimido.'};
+ ruptura:'<b>Sobre máx. 60 d</b>: distancia al máximo de los 60 días anteriores. <b>Cierre del día</b>: 100 % es cerrar en lo más alto de la sesión.',muelle:'<b>Rango</b>: cuánto se mueve en 10 días frente a lo suyo habitual; menos es más comprimido.',squeeze:'<b>% en corto</b>: parte de las acciones en circulación vendida en corto. <b>Días para recomprar</b>: lo que tardarían los cortos en salir con el volumen normal. Son datos quincenales y con retraso; al abrir una fila ves de qué fecha son.'};
 const niv=v=>v<10?0:v<30?1:v<50?2:v<75?3:4;
 const cols=()=>[['p','#'],['t','Acción'],['nota','Nota'],...(PROP[V.id]||[]).map(([k,n])=>[k,n,'r o']),[null,'Últimos 10 días','o'],['precio','Precio','r'],['r5','5 días','r o'],['rvol','Volumen','r o'],['calls','Calls','r o']];
 function mov(f){if(D.sesiones<2||f.ant==null)return D.sesiones<2?'':'nueva';const d=f.ant-f.p;return d>0?'▲ '+d:d<0?'▼ '+-d:'='}
@@ -72,7 +72,7 @@ function pinta(){const C=cols();
 <td class="o"><div class="act">${f.act.map(([d,v])=>`<i style="background:var(--h${niv(v)})" title="${F(d)}: actividad ${v}/100"></i>`).join('')}</div></td>
 <td class="r">$${N(f.precio,2)}</td><td class="r o">${P(f.r5)}</td><td class="r o">${X(f.rvol)}</td><td class="r o">${N(f.calls)}</td></tr>`+
  (ab.has(f.t)?`<tr class="det"><td colspan="${C.length}"><div class="g"><div><b>Por qué está aquí</b>${f.mot.length?`<ul>${f.mot.map(m=>`<li>${E(m)}</li>`).join('')}</ul>`:'<p class="nota">Nada destacado hoy.</p>'}
-<div class="dl"><span>Calls / puts</span><span>${N(f.calls)} / ${N(f.puts)}</span><span>Calls abiertas, cambio</span><span>${P(f.oi)}</span><span>1 día / 20 días</span><span>${P(f.r1)} / ${P(f.r20)}</span><span>También en</span><span>${D.estrategias.filter(e=>e.id!=V.id&&e.filas.some(x=>x.t==f.t)).map(e=>E(e.nombre)+' ('+N(e.filas.find(x=>x.t==f.t).nota)+')').join('<br>')||'ninguna otra'}</span></div></div><div>${graf(f)}</div></div></td></tr>`:'')).join('')||`<tr><td colspan="${C.length}" class="vacio">Ninguna coincide.</td></tr>`}
+<div class="dl"><span>Calls / puts</span><span>${N(f.calls)} / ${N(f.puts)}</span><span>Calls abiertas, cambio</span><span>${P(f.oi)}</span><span>1 día / 20 días</span><span>${P(f.r1)} / ${P(f.r20)}</span>${f.cpc==null?'':`<span>En corto</span><span>${N(f.cpc*100,1)} %, ${P(f.cca)} en un mes${f.cfe?' (dato del '+F(f.cfe)+')':''}</span>`}<span>También en</span><span>${D.estrategias.filter(e=>e.id!=V.id&&e.filas.some(x=>x.t==f.t)).map(e=>E(e.nombre)+' ('+N(e.filas.find(x=>x.t==f.t).nota)+')').join('<br>')||'ninguna otra'}</span></div></div><div>${graf(f)}</div></div></td></tr>`:'')).join('')||`<tr><td colspan="${C.length}" class="vacio">Ninguna coincide.</td></tr>`}
 const casos=m=>`<td class="r">${m.casos}</td><td class="r">${P(m.media)}</td><td class="r">${P(m.spy)}</td><td class="r">${m.gana==null?'–':Q(m.gana)}</td>`;
 
 function vTabla(id){V=D.estrategias.find(e=>e.id==id);ord='p';asc=true;ab.clear();
@@ -89,7 +89,7 @@ function vAciertos(){const n=Object.fromEntries(D.estrategias.map(e=>[e.id,e.nom
 
 async function cfg(){if(!CF){const r=await fetch('codigo/config.json',{cache:'no-store'});if(!r.ok)throw 0;CF=await r.json()}return CF}
 const CAMPOS=[['precio_minimo','Precio mínimo ($)',0,1000,'any'],['capitalizacion_minima','Tamaño mínimo de la empresa (millones $)',50,1e6,'any',1e6],['dinero_negociado_minimo','Dinero negociado al día, mínimo (millones $)',.5,1e5,'any',1e6],
- ['max_acciones','Máximo de acciones a analizar',300,2500,1],['max_opciones','Máximo de acciones con opciones',50,500,1],['dias_sin_repetir_aviso','Días sin repetir la misma acción',1,60,1]];
+ ['max_acciones','Máximo de acciones a analizar',300,2500,1],['max_cortas','Máximo de acciones con muchos cortos',50,600,1],['max_opciones','Máximo de acciones con opciones',50,500,1],['dias_sin_repetir_aviso','Días sin repetir la misma acción',1,60,1]];
 async function vEscaneo(){const e=D.embudo;
  $('m').innerHTML=`<h1>Qué escanea</h1><p class="sub">Lo que se miró en la última sesión, con qué reglas, y cómo cambiarlo.</p>
 <div class="sec"><h3>De todo el mercado a lo interesante</h3><p class="nota">Acciones de Nasdaq, NYSE y NYSE American, con datos de Yahoo Finance. De lunes a viernes, hacia las 22:37 de Londres.</p><br><div class="pasos"><div><b>${N(e[0])}</b>por precio, tamaño y volumen mínimos</div><div><b>${N(e[1])}</b>con suficiente dinero negociado</div><div><b>${N(e[2])}</b>analizadas en precio y volumen</div><div><b>${N(e[3])}</b>analizadas también en opciones</div></div></div>

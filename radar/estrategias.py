@@ -33,6 +33,14 @@ def muelle(f):
     return n.where(f.sobre_media50, 0)
 
 
+def squeeze(f):
+    # Mitad combustible (cuántos cortos hay atrapados), mitad chispa (si el precio ya les aprieta).
+    combustible = .35 * esc(f.corto_pct, .08, .30) + .15 * esc(f.corto_dias, 2, 8).fillna(0)
+    chispa = (.20 * esc(f.rvol, 1.2, 3) + .15 * esc(f.ret5, 0, .10) + .15 * esc(f.dist60, -.10, .01))
+    n = 100 * (combustible + chispa)
+    return n.where(f.corto_pct >= .08) * np.where(f.ret5 < 0, .6, 1)
+
+
 ESTRATEGIAS = {
     "general": dict(
         nombre="Radar general", funcion=general,
@@ -70,6 +78,16 @@ ESTRATEGIAS = {
                 "20 %: el volumen se ha secado en los últimos 5 días.",
                 "Solo cuentan las que están por encima de su media de 50 días, y se apartan las que tienen el precio clavado, señal de una opa ya pactada.",
                 "No dice hacia dónde romperá: también puede ser hacia abajo."]),
+    "squeeze": dict(
+        nombre="Short squeeze", funcion=squeeze,
+        resumen="Muchos apostando a la baja y el precio subiendo: si se ven obligados a recomprar, aceleran la subida.",
+        reglas=["35 %: parte de las acciones en circulación que está vendida en corto. Cuenta desde el 8 % y da el máximo con un 30 %.",
+                "15 %: días que tardarían los cortos en recomprar con el volumen normal, de 2 a 8.",
+                "20 %: volumen de hoy frente a lo normal.",
+                "15 %: subida de los últimos 5 días. Si está cayendo, la nota baja un 40 %.",
+                "15 %: cercanía al máximo de 60 días, donde más duele estar corto.",
+                "Las posiciones cortas se publican dos veces al mes y con retraso: pueden haber cambiado.",
+                "Muchos cortos también pueden significar que la empresa tiene problemas de verdad."]),
 }
 
 
@@ -94,6 +112,16 @@ def motivos(r, i):
         m.append("en su máximo de 6 meses" if r.dist_max >= 0 else f"a un {pc(r.dist_max)} de su máximo de 6 meses")
         if r.rvol5 < .9:
             m.append(f"volumen de 5 días en {x_(r.rvol5)} lo normal")
+    if i == "squeeze":
+        m.append(f"{pc(r.corto_pct)} de las acciones en circulación, vendidas en corto")
+        if r.corto_dias >= 2:
+            m.append(f"los cortos tardarían {r.corto_dias:.1f} días en recomprar".replace(".", ","))
+        if r.corto_cambio >= .1:
+            m.append(f"cortos subiendo un {pc(r.corto_cambio)} en un mes")
+        elif r.corto_cambio <= -.1:
+            m.append(f"cortos bajando un {pc(r.corto_cambio)} en un mes")
+        if r.ret5 > .03:
+            m.append(f"sube un {pc(r.ret5)} en 5 días")
     if i in ("general", "acumulacion") and r.dias_acum >= 2:
         m.append(f"{int(r.dias_acum)} de 10 días con volumen alto y precio quieto")
     if i == "acumulacion" and r.vol_sube_baja >= 1.3:

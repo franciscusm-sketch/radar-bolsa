@@ -25,6 +25,11 @@
       "activa": true,
       "avisar": false,
       "umbral": 80
+    },
+    "squeeze": {
+      "activa": true,
+      "avisar": false,
+      "umbral": 65
     }
   },
   "dias_sin_repetir_aviso": 10,
@@ -33,6 +38,7 @@
   "capitalizacion_minima": 300000000,
   "dinero_negociado_minimo": 5000000,
   "max_acciones": 1500,
+  "max_cortas": 400,
   "max_opciones": 300,
   "hilos_opciones": 4,
   "lista_fija": [

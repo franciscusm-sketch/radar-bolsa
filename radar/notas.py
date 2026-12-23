@@ -30,7 +30,7 @@ def acciones(p):
     antes = h.shift(1)
     f["dist60"] = c.iloc[-1] / antes.tail(60).max() - 1
     f["dist_max"] = c.iloc[-1] / antes.tail(125).max() - 1
-    r10 = (h.rolling(10).max() - l.rolling(10).min()) / c
+    r10 = (h.rolling(10, min_periods=8).max() - l.rolling(10, min_periods=8).min()) / c
     f["compresion"] = r10.iloc[-1] / r10.iloc[-70:-10].median()
     f["rvol5"] = rv.tail(5).mean()
     f["sobre_media50"] = c.iloc[-1] > c.tail(50).mean()
@@ -42,7 +42,7 @@ def acciones(p):
     # O bien, aunque el salto quede lejos: diez días clavada, muy por debajo de lo que suele moverse.
     clavada = (ret.tail(10).abs().max() < .008) & (f.compresion < .25)
     f["opa"] = (calma & salto) | clavada
-    f = f[c.iloc[-1].notna() & c.tail(40).notna().all() & f.rvol.notna()]
+    f = f[c.iloc[-1].notna() & (c.tail(40).notna().sum() >= 38) & f.rvol.notna()]
     return f, (100 * esc(rv, 1, 3.5)).tail(10)
 
 

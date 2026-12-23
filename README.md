@@ -5,7 +5,8 @@ Cada día de mercado, tras el cierre de Nueva York, busca acciones de EE. UU. co
 1. **Todo el mercado** (buscador de Yahoo Finance): se descartan las pequeñas y poco negociadas.
 2. **Unas 1.500 acciones** (Yahoo Finance): volumen frente a lo normal y días de acumulación con el precio quieto.
 3. **Hasta 300 acciones** (Yahoo Finance): opciones que vencen en los próximos 100 días.
-4. **Notas**, base de datos en `data/`, página en `docs/` y mensaje.
+4. **Hasta 400 acciones con muchos cortos** (Yahoo Finance): posiciones cortas, que se refrescan cada 5 días.
+5. **Notas**, base de datos en `data/`, página en `docs/` y mensaje.
 
 ## Cambiar cosas
 Todo está en `config.json`:
