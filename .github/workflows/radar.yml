@@ -1,0 +1,71 @@
+name: Radar diario
+
+on:
+  schedule:
+    # Tras el cierre de Nueva York, y dos repescas por si GitHub se salta la primera.
+    # Si la sesión ya está hecha, las repescas no hacen nada.
+    - cron: '37 17 * * 1-5'
+      timezone: 'America/New_York'
+    - cron: '43 20 * * 1-5'
+      timezone: 'America/New_York'
+    - cron: '23 5 * * 2-6'
+      timezone: 'America/New_York'
+  workflow_dispatch:
+    inputs:
+      forzar:
+        description: Repetir aunque la sesión ya esté hecha
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['radar/**', 'docs/index.html', 'config.json', '.github/workflows/radar.yml']
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: radar
+  cancel-in-progress: false
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - name: Escanear el mercado
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PAGINA: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          FORZAR: ${{ inputs.forzar || contains(github.event.head_commit.message, '[forzar]') }}
+        run: python -m radar.main
+      - name: Guardar la base de datos
+        run: |
+          git config user.name "radar-bolsa"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data docs/data.json
+          git diff --cached --quiet || { git commit -qm "Datos del $(date -u +%F)"; git pull -q --rebase; git push -q; }
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - uses: actions/deploy-pages@v4
+      - name: Avisar si algo ha fallado
+        if: failure()
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: >
+          python -m radar.telegram "⚠️ El radar de hoy ha fallado.
+          Detalles: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"

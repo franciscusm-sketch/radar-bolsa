@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Radar de bolsa</title>
+<style>
+:root{color-scheme:light;--bg:#f6f7f8;--s:#fff;--t:#191919;--t2:#5f6368;--l:#e3e5e8;--b:#257de0;--b0:#e6f0fc;
+--h0:#eceef0;--h1:#cce3fd;--h2:#84b9f3;--h3:#338ced;--h4:#1757ac}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111;--s:#191919;--t:#efefef;--t2:#a3a3a3;--l:#303030;--b:#338ced;--b0:#17283c;
+--h0:#292929;--h1:#0e3d7e;--h2:#1b64be;--h3:#338ced;--h4:#9dc8f7}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:24px 16px 60px}h1{font-size:26px;margin:0}h2{font-size:18px;margin:36px 0 6px}
+.sub{color:var(--t2);margin:4px 0 18px}.barra{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+input[type=search]{font:inherit;padding:8px 12px;border:1px solid var(--l);border-radius:8px;background:var(--s);color:var(--t);width:230px;max-width:100%}
+label{display:flex;gap:6px;align-items:center;color:var(--t2)}
+.caja{background:var(--s);border:1px solid var(--l);border-radius:10px;overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font-weight:600;font-size:13px;color:var(--t2);text-align:left;padding:10px;border-bottom:1px solid var(--l);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--l);vertical-align:middle}tr:last-child td{border-bottom:0}
+.r{text-align:right}th button{all:unset;cursor:pointer}th button:focus-visible,.ab:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+tr.f{cursor:pointer}tr.f:hover{background:var(--b0)}.ab{all:unset;cursor:pointer;font-weight:700}
+.n{color:var(--t2);font-size:13px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mv{font-size:13px;color:var(--t2);white-space:nowrap}
+.cal{display:flex;align-items:center;gap:8px}.cal b{width:24px;text-align:right}.m{width:80px;height:8px;border-radius:4px;background:var(--b0)}
+.m i{display:block;height:8px;background:var(--b);border-radius:0 4px 4px 0}
+.act{display:flex;gap:2px}.act i{width:12px;height:18px;border-radius:2px}
+.et{display:inline-block;font-size:12px;border:1px solid var(--l);border-radius:20px;padding:1px 8px;margin:2px 4px 0 0;white-space:nowrap}
+.et.nu{background:var(--b0);border-color:var(--b)}
+.det td{background:var(--bg);padding:14px 16px}.det .g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px;max-width:1080px}
+.det ul{margin:6px 0 0;padding-left:18px}.dl{display:grid;grid-template-columns:auto auto;gap:3px 16px;margin-top:10px;width:max-content}.dl span:nth-child(odd){color:var(--t2)}
+svg{display:block;width:100%;height:150px;overflow:visible}.tt{height:20px;font-size:13px;color:var(--t2)}
+.nota{color:var(--t2);font-size:14px;max-width:75ch}.vacio{padding:26px;color:var(--t2)}
+@media(max-width:760px){.o{display:none}.det .g{grid-template-columns:1fr}.m{width:44px}td,th{padding:8px 6px}.n{max-width:120px}}
+</style></head><body><main>
+<h1>Radar de bolsa</h1><p class="sub" id="sub">Cargando…</p>
+<div class="barra"><input type="search" id="q" placeholder="Buscar ticker o empresa" aria-label="Buscar ticker o empresa">
+<label><input type="checkbox" id="lim"> Ocultar las que ya se han movido o caen</label></div>
+<div class="caja"><table><thead><tr id="cab"></tr></thead><tbody id="tb"></tbody></table></div>
+<h2>¿Acierta el radar?</h2><p class="nota">Cada vez que una acción supera el umbral se apunta su precio. Aquí se ve qué hizo después, de media, frente al S&amp;P 500 (SPY). Con menos de unos 50 casos no dice gran cosa.</p>
+<div class="caja" id="marc"></div>
+<h2>Últimas detecciones</h2><div class="caja" id="dets"></div>
+<h2>Cómo leerlo</h2><p class="nota"><b>Calor</b> es la media de dos notas de 0 a 100. <b>Hoy</b>: volumen de la acción frente a lo normal y actividad en opciones call. <b>Persistencia</b>: en cuántos de los últimos 10 días hubo volumen alto con el precio quieto y, según se llena la base de datos, actividad repetida en opciones. Baja si la acción ya se ha disparado, si cae con fuerza o si parece una opa cerrada.</p>
+<p class="nota">El volumen de calls no dice si se compraron o se vendieron. Datos gratuitos, con retraso y sin garantía. Es una lista para investigar, no una recomendación de compra.</p>
+</main><script>
+const $=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const N=(x,d=0)=>x==null?'–':x.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:'always'});
+const P=x=>x==null?'–':(x>0?'+':x<0?'−':'')+N(Math.abs(x)*100,1)+' %',F=s=>s?s.slice(8)+'/'+s.slice(5,7):'';
+let D,ord='p',asc=true;const ab=new Set();
+const C=[['p','#'],['t','Acción'],['calor','Calor'],['hoy','Hoy','r o'],['per','Persistencia','r o'],[null,'Últimos 10 días','o'],['precio','Precio','r'],['r5','5 días','r'],['rvol','Volumen','r o'],['calls','Calls','r o']];
+const niv=v=>v<10?0:v<30?1:v<50?2:v<75?3:4;
+function mov(f){if(f.ant==null)return'nueva';const d=f.ant-f.p;return d>0?'▲ '+d:d<0?'▼ '+-d:'='}
+function graf(f){const c=f.cierres,w=500,h=140,ok=c.filter(x=>x!=null),a=Math.min(...ok),b=Math.max(...ok),X=i=>i*w/(c.length-1),Y=v=>h-6-(v-a)/((b-a)||1)*(h-14);
+return`<div class="tt" data-tt>Cierre, 60 sesiones: de $${N(a,2)} a $${N(b,2)}</div><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" data-g="${f.t}" role="img" aria-label="Cierre de ${E(f.t)} en 60 sesiones"><line x1="0" x2="${w}" y1="${h}" y2="${h}" stroke="var(--l)" vector-effect="non-scaling-stroke"/><polyline fill="none" stroke="var(--b)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${c.map((v,i)=>v==null?'':X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}"/><line data-x y1="0" y2="${h}" x1="-9" x2="-9" stroke="var(--t2)" vector-effect="non-scaling-stroke"/></svg>`}
+function pinta(){
+ $('cab').innerHTML=C.map(([k,n,c])=>`<th class="${c||''}" ${k&&k==ord?`aria-sort="${asc?'ascending':'descending'}"`:''}>${k?`<button data-o="${k}">${n}${k==ord?(asc?' ↑':' ↓'):''}</button>`:n}</th>`).join('');
+ const q=$('q').value.trim().toLowerCase();
+ const fs=D.filas.filter(f=>(!q||(f.t+' '+f.n).toLowerCase().includes(q))&&(!$('lim').checked||!f.et.length)).sort((a,b)=>{const x=a[ord],y=b[ord];if(x==null)return 1;if(y==null)return-1;return(x<y?-1:x>y?1:0)*(asc?1:-1)});
+ $('tb').innerHTML=fs.map(f=>`<tr class="f" data-t="${E(f.t)}"><td>${f.p}<div class="mv">${mov(f)}</div></td>
+<td><button class="ab" aria-expanded="${ab.has(f.t)}">${E(f.t)}</button><div class="n">${E(f.n)}</div>${f.nuevo?'<span class="et nu">Aviso nuevo</span>':''}${f.et.map(e=>`<span class="et">${E(e)}</span>`).join('')}${f.res?`<span class="et">Resultados ${F(f.res)}</span>`:''}</td>
+<td><div class="cal"><b>${N(f.calor)}</b><div class="m"><i style="width:${Math.min(100,f.calor)}%"></i></div></div></td><td class="r o">${N(f.hoy)}</td><td class="r o">${N(f.per)}</td>
+<td class="o"><div class="act">${f.act.map(([d,v])=>`<i style="background:var(--h${niv(v)})" title="${F(d)}: actividad ${v}/100"></i>`).join('')}</div></td>
+<td class="r">$${N(f.precio,2)}</td><td class="r">${P(f.r5)}</td><td class="r o">${N(f.rvol,1)}x</td><td class="r o">${N(f.calls)}</td></tr>`+
+ (ab.has(f.t)?`<tr class="det"><td colspan="10"><div class="g"><div><b>Por qué está aquí</b>${f.mot.length?`<ul>${f.mot.map(m=>`<li>${E(m)}</li>`).join('')}</ul>`:'<p class="nota">Nada destacado hoy.</p>'}
+<div class="dl"><span>Hoy / persistencia</span><span>${N(f.hoy)} / ${N(f.per)}</span><span>Volumen</span><span>${N(f.rvol,1)}x</span><span>Calls / puts</span><span>${N(f.calls)} / ${N(f.puts)}</span><span>Calls abiertas, cambio</span><span>${P(f.oi)}</span><span>1 día / 20 días</span><span>${P(f.r1)} / ${P(f.r20)}</span></div></div><div>${graf(f)}</div></div></td></tr>`:'')).join('')||'<tr><td colspan="10" class="vacio">Ninguna coincide.</td></tr>'}
+document.addEventListener('click',e=>{const o=e.target.closest('[data-o]');if(o){const k=o.dataset.o;if(k==ord)asc=!asc;else{ord=k;asc=k=='p'||k=='t'}return pinta()}
+ const r=e.target.closest('tr.f');if(r){const t=r.dataset.t;ab.has(t)?ab.delete(t):ab.add(t);pinta();[...document.querySelectorAll('tr.f')].find(x=>x.dataset.t==t)?.querySelector('.ab').focus({preventScroll:true})}});
+document.addEventListener('pointermove',e=>{const s=e.target.closest?.('[data-g]');if(!s)return;const f=D.filas.find(x=>x.t==s.dataset.g),b=s.getBoundingClientRect(),n=f.cierres.length,i=Math.max(0,Math.min(n-1,Math.round((e.clientX-b.left)/b.width*(n-1)))),l=s.querySelector('[data-x]');l.setAttribute('x1',i*500/(n-1));l.setAttribute('x2',i*500/(n-1));s.previousElementSibling.textContent=F(D.dias[i])+': $'+N(f.cierres[i],2)});
+$('q').oninput=$('lim').onchange=()=>D&&pinta();
+fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;
+ $('sub').textContent=`Cierre del ${F(d.fecha)}/${d.fecha.slice(0,4)}. ${N(d.miradas)} acciones analizadas, ${N(d.con_opciones)} con opciones. ${d.sesiones} ${d.sesiones==1?'día guardado':'días guardados'}.`;pinta();
+ $('marc').innerHTML='<table><tr><th>Tras</th><th class="r">Casos</th><th class="r">Media</th><th class="r">S&amp;P 500</th><th class="r">Le ganan</th></tr>'+d.marcador.map(m=>`<tr><td>${m.n} sesiones</td><td class="r">${m.casos}</td><td class="r">${P(m.media)}</td><td class="r">${P(m.spy)}</td><td class="r">${m.gana==null?'–':N(m.gana*100)+' %'}</td></tr>`).join('')+'</table>';
+ $('dets').innerHTML=d.detecciones.length?'<table><tr><th>Día</th><th>Acción</th><th class="r">Calor</th><th class="r">Precio</th><th class="r">A 5</th><th class="r">A 10</th><th class="r">A 20</th></tr>'+d.detecciones.slice(0,50).map(x=>`<tr><td>${F(x.fecha)}</td><td><b>${E(x.ticker)}</b></td><td class="r">${N(x.calor)}</td><td class="r">$${N(x.precio,2)}</td><td class="r">${P(x.ret_5)}</td><td class="r">${P(x.ret_10)}</td><td class="r">${P(x.ret_20)}</td></tr>`).join('')+'</table>':'<div class="vacio">Todavía ninguna ha superado el umbral.</div>'
+}).catch(()=>{$('sub').textContent='Todavía no hay datos publicados. Aparecerán tras el primer escaneo.'});
+</script></body></html>

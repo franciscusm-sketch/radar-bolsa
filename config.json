@@ -1,0 +1,15 @@
+{
+  "telegram_modo": "siempre",
+  "umbral_aviso": 60,
+  "dias_sin_repetir_aviso": 10,
+  "max_en_mensaje": 12,
+
+  "precio_minimo": 3,
+  "capitalizacion_minima": 300000000,
+  "dinero_negociado_minimo": 5000000,
+  "max_acciones": 1500,
+  "max_opciones": 350,
+  "pausa_opciones_seg": 0.25,
+
+  "lista_fija": ["AAPL", "NVDA", "TSLA", "AMD", "PLTR", "META", "AMZN", "MSFT", "GOOGL", "INTC"]
+}
