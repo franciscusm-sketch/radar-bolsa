@@ -1,10 +1,14 @@
 """Envío de mensajes por Telegram. Reutilizable para cualquier otro aviso."""
 import os
+import re
 import requests
 
 
 def enviar(texto: str) -> bool:
     token, chat = os.getenv("TELEGRAM_TOKEN", "").strip(), os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    # Por si se ha pegado "Id: 123456789" en vez de solo el número.
+    m = re.fullmatch(r"[^@\d-]*(-?\d{5,})\D*", chat)
+    chat = m[1] if m else chat
     if not token or not chat:
         print("Telegram: faltan TELEGRAM_TOKEN o TELEGRAM_CHAT_ID; no se envía nada.")
         return False

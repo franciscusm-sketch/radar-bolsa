@@ -101,11 +101,12 @@ def main():
     vivas = det[det.ret_20.isna()].ticker.tolist()
     lista = uni.index[:cfg["max_acciones"]].tolist() + cfg["lista_fija"] + vivas + ["SPY"]
     p = fuentes.precios(lista)
-    # Solo sesiones de verdad: las del SPY.
-    dias = p["Close"]["SPY"].dropna().index
-    p = {k: v.loc[v.index.isin(dias)] for k, v in p.items()}
-    if p["Close"].index[-1].strftime("%Y-%m-%d") != fecha:
-        raise RuntimeError("Los precios no llegan hasta la última sesión")
+    # Solo sesiones cerradas, según el SPY pedido al principio: a primera hora Yahoo
+    # ya puede traer una fila de hoy, a medias, para algunas acciones.
+    print("Últimas filas:", {d.strftime("%Y-%m-%d"): int(n) for d, n in p["Close"].tail(3).notna().sum(axis=1).items()})
+    p = {k: v.reindex(spy.index) for k, v in p.items()}
+    if p["Close"].iloc[-1].notna().mean() < .8:
+        raise RuntimeError("Faltan los precios de la última sesión en muchas acciones")
     f, actividad = notas.acciones(p)
     f = f.drop(index="SPY", errors="ignore")
     print(f"Con precios válidos: {len(f)}")
