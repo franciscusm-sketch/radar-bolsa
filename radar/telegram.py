@@ -20,9 +20,22 @@ def enviar(texto: str) -> bool:
         return False
     if not r.ok:
         print("Telegram: rechazado", r.status_code, r.json().get("description", ""))
+        _diagnostico(token, chat)
     else:
         print("Telegram: enviado.")
     return r.ok
+
+
+def _diagnostico(token, chat):
+    """Pistas de por qué falla, sin escribir ningún identificador (el registro es público)."""
+    try:
+        d = requests.get(f"https://api.telegram.org/bot{token}/getUpdates", timeout=20).json()
+    except (requests.RequestException, ValueError):
+        return
+    ids = {str((u.get("message") or {}).get("chat", {}).get("id")) for u in d.get("result", []) if u.get("message")}
+    print("  Es solo un número:", chat.lstrip("-").isdigit())
+    print("  Es el número del propio bot:", chat == token.split(":")[0])
+    print("  Chats que han escrito al bot en 24 h:", len(ids), "| coincide con el guardado:", chat in ids)
 
 
 if __name__ == "__main__":

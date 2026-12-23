@@ -4,7 +4,7 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, time as hora
+from datetime import datetime, time as hora, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -146,8 +146,10 @@ def main():
     f = notas.calor(f, previo)
     f = f.join(uni[["nombre", "sector", "cap"]])
 
-    sale = fuentes.resultados(ses)
-    f["resultados"] = [sale.get(t, "") for t in f.index]
+    # Resultados dentro de los próximos 10 días naturales
+    lim = (ses + timedelta(days=10)).isoformat()
+    r = uni.resultados.reindex(f.index)
+    f["resultados"] = r.where((r > fecha) & (r <= lim), "").fillna("").astype(str)
 
     # Detecciones nuevas
     todas = sorted(set(previo.fecha)) + [fecha]

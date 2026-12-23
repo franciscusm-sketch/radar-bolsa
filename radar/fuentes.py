@@ -1,13 +1,12 @@
 """De dónde salen los datos. Ninguna fuente pide clave, y ninguna es una API oficial con garantías."""
 import re
 import time
-from datetime import date, timedelta
+from datetime import date
 
 import pandas as pd
 import requests
 
-UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36",
-      "Accept": "application/json, text/plain, */*"}
+UA = {"User-Agent": "radar-bolsa/1.0 (uso personal)", "Accept": "application/json"}
 NO_ACCION = re.compile(r"warrant|\bunits?\b|preferred|\brights?\b|notes due|depositary shares each|%", re.I)
 
 
@@ -25,32 +24,44 @@ def _json(url, intentos=3, **kw):
     return None
 
 
-def _num(x):
-    try:
-        return float(re.sub(r"[$,%\s]", "", str(x)))
-    except ValueError:
-        return float("nan")
-
-
 def mercado(cfg) -> pd.DataFrame:
-    """Búsqueda gorda: todas las acciones de EE. UU. en una sola petición, ya filtradas."""
-    d = _json("https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=25&offset=0&download=true")
-    filas = ((d or {}).get("data") or {}).get("rows")
-    if not filas:
-        raise RuntimeError("Nasdaq no ha devuelto la lista de acciones")
-    t = pd.DataFrame(filas)
-    total = len(t)
-    t["precio"], t["cap"], t["vol"] = t["lastsale"].map(_num), t["marketCap"].map(_num), t["volume"].map(_num)
-    t["dinero"] = t.precio * t.vol
-    t["ticker"] = t.symbol.str.strip().str.replace("/", "-", regex=False)
-    ok = ((t.precio >= cfg["precio_minimo"]) & (t.cap >= cfg["capitalizacion_minima"])
-          & (t.dinero >= cfg["dinero_negociado_minimo"]) & ~t.name.astype(str).str.contains(NO_ACCION)
-          & ~t.ticker.str.contains(r"\^"))
-    t = t[ok].sort_values("dinero", ascending=False).drop_duplicates("ticker")
-    print(f"Mercado: {total} valores, {len(t)} pasan el filtro grueso")
-    t = t.rename(columns={"name": "nombre"})
-    t["sector"] = t["sector"].fillna("") if "sector" in t else ""
-    return t.set_index("ticker")[["nombre", "sector", "cap", "dinero"]]
+    """Búsqueda gorda: el buscador de Yahoo filtra todo el mercado de EE. UU. de 250 en 250."""
+    import yfinance as yf
+    from yfinance import EquityQuery as Q
+    q = Q("and", [Q("eq", ["region", "us"]), Q("is-in", ["exchange", "NMS", "NYQ", "ASE", "NGM", "NCM"]),
+                  Q("gt", ["intradayprice", cfg["precio_minimo"]]),
+                  Q("gt", ["intradaymarketcap", cfg["capitalizacion_minima"]]),
+                  Q("gt", ["avgdailyvol3m", 100000])])
+    filas, total = [], None
+    while total is None or len(filas) < total:
+        for i in range(4):
+            try:
+                d = yf.screen(q, offset=len(filas), size=250, sortField="intradaymarketcap", sortAsc=False)
+                break
+            except Exception as e:  # yfinance lanza errores muy variados
+                print("  buscador de Yahoo:", type(e).__name__, str(e)[:120])
+                time.sleep(20 * (i + 1))
+        else:
+            break
+        nuevas = d.get("quotes") or []
+        total = d.get("total") or 0
+        filas += nuevas
+        if not nuevas:
+            break
+        time.sleep(1)
+    if len(filas) < 300:
+        raise RuntimeError(f"El buscador de Yahoo solo ha devuelto {len(filas)} acciones")
+    t = pd.DataFrame(filas).drop_duplicates("symbol").set_index("symbol")
+    t = t.reindex(columns=["longName", "shortName", "quoteType", "marketCap", "regularMarketPrice",
+                           "averageDailyVolume3Month", "earningsTimestampStart", "earningsTimestamp"])
+    t["nombre"] = t.longName.fillna(t.shortName).fillna("").astype(str)
+    t["dinero"] = t.regularMarketPrice * t.averageDailyVolume3Month
+    f = pd.to_numeric(t.earningsTimestampStart.fillna(t.earningsTimestamp), errors="coerce")
+    t["resultados"] = pd.to_datetime(f, unit="s", utc=True).dt.tz_convert("America/New_York").dt.strftime("%Y-%m-%d")
+    t["sector"], t["cap"] = "", t.marketCap
+    ok = (t.quoteType == "EQUITY") & (t.dinero >= cfg["dinero_negociado_minimo"]) & ~t.nombre.str.contains(NO_ACCION)
+    print(f"Mercado: Yahoo dice {total}, recibidas {len(filas)}, pasan el filtro grueso {ok.sum()}")
+    return t[ok].sort_values("dinero", ascending=False)[["nombre", "sector", "cap", "dinero", "resultados"]]
 
 
 def precios(tickers, lote=100):
@@ -121,17 +132,3 @@ def leer_cadena(d, hoy: date):
 def opciones(ticker, hoy):
     d = _json(f"https://cdn.cboe.com/api/global/delayed_quotes/options/{ticker.replace('-', '.')}.json", intentos=2)
     return leer_cadena(d, hoy)
-
-
-def resultados(desde: date, dias=10):
-    """Fechas próximas de presentación de resultados: {ticker: fecha}."""
-    sale = {}
-    for i in range(1, dias + 1):
-        f = desde + timedelta(days=i)
-        if f.weekday() > 4:
-            continue
-        d = _json(f"https://api.nasdaq.com/api/calendar/earnings?date={f}", intentos=2)
-        for x in (((d or {}).get("data") or {}).get("rows")) or []:
-            sale.setdefault(x["symbol"].replace("/", "-").replace(".", "-"), f.isoformat())
-        time.sleep(.3)
-    return sale

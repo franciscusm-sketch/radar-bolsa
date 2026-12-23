@@ -26,8 +26,7 @@ def opciones(t, hoy):
     return fuentes.leer_cadena({"data": {"close": 50, "iv30": 30, "last_trade_time": f"{hoy}T16:00:00", "options": [
         b("C", 60, int(rng.integers(100, 900) * x), 2000), b("P", 45, 500, 2000)]}}, hoy)
 fuentes.precios, fuentes.opciones = precios, opciones
-fuentes.mercado = lambda cfg: pd.DataFrame({"nombre": "Empresa " + pd.Index(T), "sector": "Prueba", "cap": 1e9, "dinero": 1e8}, index=T)
-fuentes.resultados = lambda d: {"T005": "2026-12-30"}
+fuentes.mercado = lambda cfg: pd.DataFrame({"nombre": "Empresa " + pd.Index(T), "sector": "Prueba", "cap": 1e9, "dinero": 1e8, "resultados": "2026-10-13"}, index=T)
 m.DIARIO, m.DETEC, m.WEB = sal / "diario", sal / "det.csv", sal / "data.json"
 m.time.sleep = lambda s: None
 enviados = []; telegram.enviar = enviados.append

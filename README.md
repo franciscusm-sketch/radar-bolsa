@@ -2,7 +2,7 @@
 
 Cada día de mercado, tras el cierre de Nueva York, busca acciones de EE. UU. con actividad inusual en volumen y en opciones call, guarda el resultado, publica una tabla y avisa por Telegram.
 
-1. **Todo el mercado** (Nasdaq, una petición): se descartan las pequeñas y poco negociadas.
+1. **Todo el mercado** (buscador de Yahoo Finance): se descartan las pequeñas y poco negociadas.
 2. **Unas 1.500 acciones** (Yahoo Finance): volumen frente a lo normal y días de acumulación con el precio quieto.
 3. **Hasta 350 acciones** (Cboe, con retraso): cadena de opciones completa.
 4. **Notas**, base de datos en `data/`, página en `docs/` y mensaje.
