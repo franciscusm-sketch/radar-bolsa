@@ -66,3 +66,7 @@ fecha,estrategia,ticker,nota,precio,ret_5,spy_5,ret_10,spy_10,ret_20,spy_20
 2026-12-24,squeeze,NNE,71.1656,7.9,,,,,,
 2026-12-24,squeeze,SGHC,70.7912,11.7,,,,,,
 2026-12-24,squeeze,VYX,70.4558,8.25,,,,,,
+2026-12-28,muelle,KNSA,87.6069,103.92,,,,,,
+2026-12-28,muelle,FNV,83.7453,254.3,,,,,,
+2026-12-28,muelle,EXPO,80.6329,94.28,,,,,,
+2026-12-28,muelle,GKOS,80.2002,278.36,,,,,,
