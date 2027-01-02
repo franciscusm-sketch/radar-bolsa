@@ -167,6 +167,14 @@ def main():
     for n, vs in casos.items():
         mod = ajustar(a, vs); print("\ncoeficientes", {k: round(x, 2) for k, x in zip(["cte"] + vs, mod[2])})
         b["s"] = aplicar(b, mod, vs); informe(b, "s", n)
+        if n == "sin nº de acciones":
+            import json
+            z = b.dropna(subset=["y"])
+            cor = z.s.quantile([0, .5, .7, .8, .9, .95, .98, .99, .995, 1]).values
+            g = z.groupby(pd.cut(z.s, cor, include_lowest=True), observed=True)
+            tab = g.agg(s=("s", "median"), n=("E", "size"), p=("E", "mean")); print(tab.to_string())
+            print("MODELO", json.dumps({"media": mod[0].to_dict(), "desv": mod[1].to_dict(), "cte": mod[2][0],
+                                        "peso": dict(zip(vs, map(float, mod[2][1:]))), "s": tab.s.tolist(), "p": tab.p.tolist()}))
         for dia in ("2026-12-29", "2026-12-30"):
             z = b[b.fecha == dia].copy(); z["pos"] = z.s.rank(ascending=False)
             print("  ", dia, len(z), z[z.t.isin(EJEMPLOS)][["t", "pos"]].values.tolist())
