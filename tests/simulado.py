@@ -16,19 +16,29 @@ r[-40, 1] = .3; r[-39:, 1] = rng.normal(0, .001, 39); vol[-12:, 1] *= 3  # T001:
 r[-1, 3] = .05; vol[-1, 3] *= 4; r[-75:-1, 3] = rng.normal(0, .003, 74)   # T003: rompe
 r[-3:, 2] = .1; vol[-3:, 2] *= 5                                    # T002: ya disparada
 c = pd.DataFrame(50 * np.exp(np.cumsum(r, 0)), D, T + ["SPY"])
+# Chicharros: C001 muy movida, hundida y con split inverso; C002 explota el último día; el resto, tranquilos.
+C = [f"C{i:03d}" for i in range(40)]
+rc = rng.normal(0, .01, (160, 40)); rc[:, 1] = np.clip(rng.normal(-.02, .07, 160), -.3, .12); rc[-6:, 1] = -.03; rc[-1, 2] = .6
+c = c.join(pd.DataFrame(5 * np.exp(np.cumsum(rc, 0)), D, C))
+vol = np.column_stack([vol, rng.lognormal(11, .4, (160, 40))]); vol[:, N + 2] *= 20
 tope, HUECO = [130], None
 def por_horas(ts):
     k = c.iloc[max(0, tope[0] - 5):tope[0]][[t for t in dict.fromkeys(ts) if t in c]]
     v = pd.DataFrame(vol, D, c.columns).loc[k.index, k.columns]
     return {"Close": k, "High": k * 1.01, "Low": k * .99, "Volume": v * .6}
-def precios(ts):
+def precios(ts, periodo="6mo", splits=False):
     k = c.iloc[:tope[0]][[t for t in dict.fromkeys(ts) if t in c]]
     v = pd.DataFrame(vol, D, c.columns).loc[k.index, k.columns]
     if len(k.columns) > 1:
         k = k.copy(); k.iloc[-1, :300] = np.nan; v.iloc[-1, :300] = np.nan
     if HUECO in k.index:              # Yahoo pierde un día entero
         k, v = k.drop(HUECO), v.drop(HUECO)
-    return {"Close": k, "High": k * 1.01, "Low": k * .99, "Volume": v}
+    x = {"Close": k, "High": k * 1.01, "Low": k * .99, "Volume": v}
+    if splits:
+        x["Stock Splits"] = k * 0.0
+        if "C001" in k:
+            x["Stock Splits"].iloc[-30, k.columns.get_loc("C001")] = .1
+    return x
 def opciones(t, hoy, spot):
     x = 8 if t == "T000" else 1
     def b(k, v, oi, d=hoy):
@@ -46,6 +56,11 @@ def mercado(cfg):
     u["q_Close"], u["q_High"], u["q_Low"], u["q_Volume"] = x, x * 1.01, x * .99, vol[i, :N]
     return u
 fuentes.mercado = mercado
+def pequenas(cfg):
+    i = tope[0] - 1; x = c.iloc[i][C]
+    return pd.DataFrame({"nombre": "Chicharro", "cap": 2e7, "acciones": 4e6, "resultados": "2026-10-13", "q_fecha": str(D[i].date()),
+                         "q_Close": x, "q_High": x * 1.01, "q_Low": x * .99, "q_Volume": vol[i, N + 1:]}, index=C)
+fuentes.pequenas = pequenas
 fuentes.muy_cortas = lambda cfg: ["T003", "T010", "T011", "NOEXISTE"]
 pedidas = []
 def cortos(t):
@@ -54,6 +69,10 @@ def cortos(t):
 fuentes.cortos = cortos
 m.PRECIOS, m.CORTOS = sal / "precios", sal / "cortos.csv"
 m.DIARIO, m.DETEC, m.WEB = sal / "diario", sal / "det.csv", sal / "data.json"
+# Configuración propia, con una nota mínima baja para que haya detecciones de chicharros que evaluar
+import json
+cfg = json.loads((m.RAIZ / "config.json").read_text()); cfg["estrategias"]["chicharros"]["umbral"] = 5
+(sal / "config.json").write_text(json.dumps(cfg)); m.RAIZ = sal
 enviados = []; telegram.enviar = enviados.append
 from datetime import datetime
 m.reloj = lambda: datetime(2026, 12, 23, 18, 0, tzinfo=m.NY)       # bolsa cerrada
@@ -69,6 +88,11 @@ assert u.e_ruptura.idxmax() == "T003", "la que rompe debería ir primera en rupt
 assert (u.loc["T001", ["e_acumulacion", "e_muelle"]] < 15).all(), "la opa no debe salir en ninguna"
 assert u.e_squeeze.idxmax() == "T003" and u.e_squeeze.notna().sum() == 2, "squeeze"
 assert pedidas.count("T003") == 1, "los cortos se deben guardar y no volver a pedir"
+w = __import__("json").loads(m.WEB.read_text()); chi = [e for e in w["estrategias"] if e["id"] == "chicharros"][0]
+assert chi["filas"][0]["t"] == "C001", "la movida y hundida debería ir primera"
+assert "C002" not in {x["t"] for x in chi["filas"]} and not {x["t"] for e in w["estrategias"][:6] for x in e["filas"]} & set(C)
+assert w["acciones"]["C001"]["sin"] == 1 and chi["filas"][0]["ant"]
+dd = pd.read_csv(m.DETEC); assert dd[dd.estrategia == "chicharros"].max_5.notna().any(), "los chicharros se evalúan"
 # Repetir sin cambios no hace nada; con cambios recalcula sin pedir opciones ni mandar mensajes.
 import json
 antes, n = m.WEB.read_text(), len(enviados)

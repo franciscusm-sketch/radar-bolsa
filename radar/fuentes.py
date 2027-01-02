@@ -8,14 +8,12 @@ import pandas as pd
 NO_ACCION = re.compile(r"warrant|\bunits?\b|preferred|\brights?\b|notes due|depositary shares each|%", re.I)
 
 
-def mercado(cfg) -> pd.DataFrame:
-    """Búsqueda gorda: el buscador de Yahoo filtra todo el mercado de EE. UU. de 250 en 250."""
+def _buscar(condiciones, minimo):
+    """Recorre el buscador de Yahoo de 250 en 250. Devuelve la tabla y el total que dice tener."""
     import yfinance as yf
     from yfinance import EquityQuery as Q
-    q = Q("and", [Q("eq", ["region", "us"]), Q("is-in", ["exchange", "NMS", "NYQ", "ASE", "NGM", "NCM"]),
-                  Q("gt", ["intradayprice", cfg["precio_minimo"]]),
-                  Q("gt", ["intradaymarketcap", cfg["capitalizacion_minima"]]),
-                  Q("gt", ["avgdailyvol3m", 100000])])
+    q = Q("and", [Q("eq", ["region", "us"]), Q("is-in", ["exchange", "NMS", "NYQ", "ASE", "NGM", "NCM"])]
+          + [Q(op, [campo, valor]) for op, campo, valor in condiciones])
     filas, total = [], None
     while total is None or len(filas) < total:
         for i in range(4):
@@ -33,10 +31,10 @@ def mercado(cfg) -> pd.DataFrame:
         if not nuevas:
             break
         time.sleep(1)
-    if len(filas) < 300:
+    if len(filas) < minimo:
         raise RuntimeError(f"El buscador de Yahoo solo ha devuelto {len(filas)} acciones")
     t = pd.DataFrame(filas).drop_duplicates("symbol").set_index("symbol")
-    t = t.reindex(columns=["longName", "shortName", "quoteType", "marketCap", "regularMarketPrice",
+    t = t.reindex(columns=["longName", "shortName", "quoteType", "marketCap", "regularMarketPrice", "sharesOutstanding",
                            "averageDailyVolume3Month", "regularMarketDayHigh", "regularMarketDayLow",
                            "regularMarketVolume", "regularMarketTime", "earningsTimestampStart", "earningsTimestamp"])
     t["nombre"] = t.longName.fillna(t.shortName).fillna("").astype(str)
@@ -46,14 +44,28 @@ def mercado(cfg) -> pd.DataFrame:
     # Última sesión según la cotización, para completar el histórico si va con retraso.
     t["q_fecha"] = pd.to_datetime(pd.to_numeric(t.regularMarketTime, errors="coerce"), unit="s", utc=True
                                   ).dt.tz_convert("America/New_York").dt.strftime("%Y-%m-%d")
-    t = t.rename(columns={"regularMarketPrice": "q_Close", "regularMarketDayHigh": "q_High",
-                          "regularMarketDayLow": "q_Low", "regularMarketVolume": "q_Volume"})
+    t = t.rename(columns={"regularMarketPrice": "q_Close", "regularMarketDayHigh": "q_High", "regularMarketDayLow": "q_Low",
+                          "regularMarketVolume": "q_Volume", "sharesOutstanding": "acciones"})
     t["sector"], t["cap"] = "", t.marketCap
-    ok = (t.quoteType == "EQUITY") & (t.dinero >= cfg["dinero_negociado_minimo"]) & ~t.nombre.str.contains(NO_ACCION)
-    print(f"Mercado: Yahoo dice {total}, recibidas {len(filas)}, pasan el filtro grueso {ok.sum()}")
-    t = t[ok].sort_values("dinero", ascending=False)[[
-        "nombre", "sector", "cap", "dinero", "resultados", "q_fecha", "q_Close", "q_High", "q_Low", "q_Volume"]]
+    t = t[(t.quoteType == "EQUITY") & ~t.nombre.str.contains(NO_ACCION)]
+    return t[["nombre", "sector", "cap", "acciones", "dinero", "resultados",
+              "q_fecha", "q_Close", "q_High", "q_Low", "q_Volume"]], total
+
+
+def mercado(cfg) -> pd.DataFrame:
+    """Búsqueda gorda: las acciones de EE. UU. que pasan los mínimos de precio, tamaño y dinero negociado."""
+    t, total = _buscar([("gt", "intradayprice", cfg["precio_minimo"]),
+                        ("gt", "intradaymarketcap", cfg["capitalizacion_minima"]), ("gt", "avgdailyvol3m", 100000)], 300)
+    t = t[t.dinero >= cfg["dinero_negociado_minimo"]].sort_values("dinero", ascending=False)
+    print(f"Mercado: Yahoo dice {total}, pasan el filtro grueso {len(t)}")
     t.attrs["total"] = total
+    return t
+
+
+def pequenas(cfg) -> pd.DataFrame:
+    """Chicharros: todas las empresas por debajo de un tamaño, desde 10 centavos."""
+    t, total = _buscar([("gt", "intradayprice", .1), ("lt", "intradaymarketcap", cfg["chicharros_cap_maxima"])], 300)
+    print(f"Chicharros: Yahoo dice {total}, quedan {len(t)}")
     return t
 
 
@@ -102,8 +114,8 @@ def cortos(ticker):
             time.sleep(60)
 
 
-def precios(tickers, lote=100):
-    """Seis meses de cierres, máximos, mínimos y volumen (Yahoo Finance)."""
+def precios(tickers, lote=100, periodo="6mo", splits=False):
+    """Cierres, máximos, mínimos y volumen (Yahoo Finance) y, si se pide, también los splits."""
     import yfinance as yf
     trozos, pendientes = [], list(dict.fromkeys(tickers))
     for vuelta in range(3):
@@ -111,7 +123,7 @@ def precios(tickers, lote=100):
         for i in range(0, len(pendientes), lote):
             grupo = pendientes[i:i + lote]
             try:
-                d = yf.download(grupo, period="6mo", auto_adjust=True, progress=False,
+                d = yf.download(grupo, period=periodo, auto_adjust=True, actions=splits, progress=False,
                                 threads=4, group_by="column", multi_level_index=True)
             except Exception as e:  # yfinance lanza errores muy variados
                 print("  Yahoo:", type(e).__name__)
@@ -131,7 +143,7 @@ def precios(tickers, lote=100):
     if not trozos:
         raise RuntimeError("Yahoo no ha devuelto precios")
     d = pd.concat(trozos, axis=1).sort_index()
-    return {k: d[k] for k in ("Close", "High", "Low", "Volume")}
+    return {k: d[k] for k in ("Close", "High", "Low", "Volume") + (("Stock Splits",) if splits else ())}
 
 
 def por_horas(tickers, lote=100):

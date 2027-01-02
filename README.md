@@ -6,7 +6,8 @@ Cada día de mercado, tras el cierre de Nueva York, busca acciones de EE. UU. co
 2. **Unas 1.500 acciones** (Yahoo Finance): volumen frente a lo normal y días de acumulación con el precio quieto.
 3. **Hasta 300 acciones** (Yahoo Finance): opciones que vencen en los próximos 100 días.
 4. **Hasta 400 acciones con muchos cortos** (Yahoo Finance): posiciones cortas, que se refrescan cada 5 días.
-5. **Notas**, base de datos en `data/`, página en `docs/` y mensaje.
+5. **Chicharros** (menos de 300 millones): un año de precios y una nota propia, sacada de `estudios/chicharros.py`.
+6. **Notas**, base de datos en `data/`, página en `docs/` y mensaje.
 
 ## Cambiar cosas
 Todo está en `config.json`:

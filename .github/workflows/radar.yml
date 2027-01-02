@@ -2,8 +2,16 @@ name: Radar diario
 
 on:
   schedule:
-    # Tras el cierre de Nueva York, y dos repescas por si GitHub se salta la primera.
-    # Si la sesión ya está hecha, las repescas no hacen nada.
+    # GitHub suele lanzarlo con varias horas de retraso, así que se pide varias veces.
+    # Las que llegan con la bolsa abierta o con la sesión ya hecha terminan sin hacer nada.
+    - cron: '11 13 * * 1-5'
+      timezone: 'America/New_York'
+    - cron: '23 14 * * 1-5'
+      timezone: 'America/New_York'
+    - cron: '41 15 * * 1-5'
+      timezone: 'America/New_York'
+    - cron: '52 16 * * 1-5'
+      timezone: 'America/New_York'
     - cron: '37 17 * * 1-5'
       timezone: 'America/New_York'
     - cron: '43 20 * * 1-5'
@@ -60,6 +68,7 @@ jobs:
       - name: Copiar el código a la página
         run: |
           mkdir -p docs/codigo
+          cp estudios/chicharros.py docs/codigo/estudio_chicharros.py
           cp radar/*.py config.json requirements.txt .github/workflows/radar.yml docs/codigo/
       - uses: actions/upload-pages-artifact@v3
         with:

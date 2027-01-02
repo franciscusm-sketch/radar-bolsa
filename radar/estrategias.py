@@ -5,6 +5,7 @@ Las reglas son razonadas, no están optimizadas con datos: el marcador dirá cu�
 """
 import numpy as np
 
+from . import chicharros
 from .notas import esc
 
 
@@ -88,6 +89,15 @@ ESTRATEGIAS = {
                 "15 %: cercanía al máximo de 60 días, donde más duele estar corto.",
                 "Las posiciones cortas se publican dos veces al mes y con retraso: pueden haber cambiado. Se descartan las que pasan del 100 %, casi siempre un error.",
                 "Muchos cortos también pueden significar que la empresa tiene problemas de verdad."]),
+    "chicharros": dict(
+        nombre="Chicharros dormidos", funcion=None,      # va aparte: otras acciones y otra nota (chicharros.py)
+        resumen="Empresas diminutas que llevan semanas sin saltar y se parecen a las que luego explotaron.",
+        reglas=["Mira todas las empresas de EE. UU. de menos de 300 millones, desde 10 centavos por acción.",
+                "Dormida: en 20 sesiones no ha tocado +50 % en un día ni ha cerrado ninguno con +25 %.",
+                "La nota sale de un estudio con dos años de datos, no de reglas a ojo. Lo que más pesa: un rango amplio en los últimos 20 días, que suela moverse mucho y que se negocie poco dinero.",
+                "También suma estar hundida frente a su máximo y que el volumen empiece a despertar.",
+                "Probada en un año que no había visto: las 25 primeras de cada día tocaron +50 % en los 5 días siguientes el 14 % de las veces, frente al 1,7 % de una cualquiera.",
+                "Pero a 5 días la mayoría había bajado (mediana de −5,6 %) y una de cada cinco perdía más de un 20 %."]),
 }
 
 
@@ -101,6 +111,8 @@ def puntuar(f, activas):
 
 
 def motivos(r, i):
+    if i == "chicharros":
+        return chicharros.motivos(r)
     m = []
     pc = lambda x: f"{abs(x) * 100:.1f} %".replace(".", ",")
     x_ = lambda x: f"{x:.1f}x".replace(".", ",")
