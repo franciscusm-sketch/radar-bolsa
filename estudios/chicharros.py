@@ -85,7 +85,8 @@ def rasgos(p):
         "dolares": (c * v).rolling(20).median(),
         "secado": v.rolling(20).median() / v.shift(20).rolling(100, min_periods=60).median().replace(0, np.nan),
         "saltos_año": salto.rolling(250, min_periods=120).sum(),
-        "saltos_60": salto.rolling(60).sum(),
+        "saltos_60": salto.rolling(60).sum(), "saltos_20": salto.rolling(20).sum(),
+        "max_ret20": ret.rolling(20).max(),
         "cierre_pos": (c - l) / (h - l).where(h > l),
         "dias_sube5": (ret > 0).rolling(5).sum(),
         "split_inv90": ((p["Stock Splits"] > 0) & (p["Stock Splits"] < 1)).rolling(90, min_periods=1).sum(),
@@ -103,28 +104,80 @@ def rasgos(p):
     return d
 
 
+VAR = {  # transformaciones sencillas y acotadas
+    "volat60": lambda x: np.log(x.clip(.01, .25)),
+    "rango20": lambda x: np.log(x.clip(.05, 3)),
+    "bajo_max": lambda x: np.log((1 + x).clip(.02, 1)),
+    "ret20": lambda x: x.clip(-.6, .3),
+    "rvol5": lambda x: np.log(x.clip(.3, 30)),
+    "max_rvol10": lambda x: np.log(x.clip(1, 100)),
+    "saltos_año": lambda x: x.clip(0, 5),
+    "split_inv90": lambda x: x.clip(0, 1),
+    "split_inv250": lambda x: x.clip(0, 2),
+    "dolares": lambda x: np.log(x.clip(1e4, 1e7)),
+    "acciones_M": lambda x: np.log(x.clip(.3, 100)),
+}
+
+
+def ajustar(d, vs):
+    X = pd.DataFrame({k: VAR[k](d[k]) for k in vs}); m, s = X.mean(), X.std()
+    Z = np.column_stack([np.ones(len(X)), ((X - m) / s).fillna(0)]); y = d.E.values.astype(float); b = np.zeros(Z.shape[1])
+    for _ in range(25):
+        p = 1 / (1 + np.exp(-Z @ b)); w = p * (1 - p)
+        b += np.linalg.solve((Z * w[:, None]).T @ Z + np.eye(len(b)), Z.T @ (y - p) - b * 1e-3)
+    return m, s, b
+
+
+def aplicar(d, mod, vs):
+    m, s, b = mod
+    return b[0] + ((pd.DataFrame({k: VAR[k](d[k]) for k in vs}) - m) / s).fillna(0).values @ b[1:]
+
+
+def informe(d, col, nombre):
+    d = d.dropna(subset=["y"]); base = d.E.mean(); print(f"\n== {nombre}: base {base * 100:.2f}%, {len(d) / d.fecha.nunique():.0f} por día")
+    r = d.groupby("fecha")[col].rank(ascending=False, method="first")
+    for n in (5, 10, 25, 50, 100):
+        x = d[r <= n]
+        print(f"  {n} primeras: +50% en 5 días {x.E.mean() * 100:.1f}% (x{x.E.mean() / base:.1f}), +100% {(x.y >= 1).mean() * 100:.1f}%, "
+              f"al día siguiente +50% {(x.y1 >= .5).mean() * 100:.1f}% | cierre a 5 días: mediana {x.y_fin.median() * 100:.1f}%, media {x.y_fin.clip(-1, 5).mean() * 100:.1f}%, "
+              f"pierde más del 20% {(x.y_fin < -.2).mean() * 100:.0f}% | acciones distintas {x.t.nunique()}")
+
+
 def main():
-    p = panel(); print("precios", p["Close"].shape)
-    ejemplos(p)
+    p = panel()
     d = rasgos(p).reset_index()
-    d = d.dropna(subset=["y", "rvol1", "rango20"])
-    d = d[d.dolares > 10000]
-    # No cuenta si ya está explotando: se busca anticipar.
+    sp = p["Stock Splits"]; inv = ((sp > 0) & (sp < 1)).astype(float)
+    print("splits inversos", inv.sum().sum(), "último día", p["Close"].index[-1])
+    for n in (90, 250):
+        x = inv.rolling(n, min_periods=1).sum().stack(future_stack=True).rename(f"split_inv{n}").reset_index()
+        x.columns = ["fecha", "t", f"split_inv{n}"]
+        d = d.drop(columns=[f"split_inv{n}"], errors="ignore").merge(x, on=["fecha", "t"], how="left")
+    d = d.dropna(subset=["rvol1", "rango20", "bajo_max"]); d = d[d.dolares > 10000]
     d["E"] = d.y >= .5
-    q = d[(d.ret1 < .15) & (d.ret5 < .25) & (d.saltos_60 >= 0)]
-    print("\nfilas", len(d), "base", round(d.E.mean() * 100, 3), "%; sin explotar aún", len(q), round(q.E.mean() * 100, 3), "%; acciones", q.t.nunique())
-    print("mediana a 5 días", q.y_fin.median(), "media", q.y_fin.clip(-1, 3).mean())
-    base = q.E.mean()
-    corte = q.fecha.quantile(.5); print("corte", corte)
-    for k in [x for x in q if x not in ("fecha", "t", "y", "y_fin", "y1", "E")]:
-        try:
-            g = pd.qcut(q[k], 10, duplicates="drop")
-            a = q.groupby(g, observed=True).agg(n=("E", "size"), p=("E", "mean"))
-            a1 = q[q.fecha <= corte].groupby(g, observed=True).E.mean() / q[q.fecha <= corte].E.mean()
-            a2 = q[q.fecha > corte].groupby(g, observed=True).E.mean() / q[q.fecha > corte].E.mean()
-            print(f"\n{k}"); print(pd.DataFrame({"n": a.n, "prob%": (a.p * 100).round(2), "x": (a.p / base).round(2), "x1": a1.round(2), "x2": a2.round(2)}).to_string())
-        except Exception as e:
-            print(k, "error", e)
+    # Dormidas: nada de +50 % intradía ni +25 % al cierre en 20 sesiones, y sin haber arrancado ya.
+    q = d[(d.ret1 < .15) & (d.ret5 < .25) & (d.saltos_20 == 0) & (d.max_ret20 < .25)].copy()
+    fe = sorted(q.fecha.unique()); c1 = fe[len(fe) // 2]
+    a, b = q[(q.fecha < fe[len(fe) // 2 - 6]) & q.y.notna()], q[q.fecha >= c1]
+    print("ajuste", len(a), "hasta", c1, "| prueba", len(b))
+    for k in ("split_inv90", "split_inv250", "saltos_año"):
+        print(k, b.dropna(subset=["y"]).groupby(b[k].clip(upper=4)).E.agg(["size", "mean"]).round(4).to_dict("index"))
+    todas = list(VAR)
+    casos = {"completa": todas, "sin nº de acciones": [v for v in todas if v != "acciones_M"],
+             "sencilla": ["volat60", "bajo_max", "max_rvol10", "saltos_año", "split_inv250"]}
+    for n, vs in casos.items():
+        mod = ajustar(a, vs); print("\ncoeficientes", {k: round(x, 2) for k, x in zip(["cte"] + vs, mod[2])})
+        b["s"] = aplicar(b, mod, vs); informe(b, "s", n)
+        for dia in ("2026-12-29", "2026-12-30"):
+            z = b[b.fecha == dia].copy(); z["pos"] = z.s.rank(ascending=False)
+            print("  ", dia, len(z), z[z.t.isin(EJEMPLOS)][["t", "pos"]].values.tolist())
+    b["v"] = b.volat60; informe(b, "v", "solo volatilidad")
+    b["r"] = np.random.default_rng(1).random(len(b)); informe(b, "r", "al azar")
+    # ¿Ayuda el silencio previo? Dentro de las 10 % mejores, según el volumen de estos días.
+    z = b.dropna(subset=["y"]).copy(); z = z[z.s >= z.groupby("fecha").s.transform(lambda x: x.quantile(.9))]
+    for k in ("rvol1", "rvol5", "compresion", "ret1", "ret5", "ret20", "secado", "cierre_pos", "dolares", "acciones_M"):
+        g = pd.qcut(z[k], 5, duplicates="drop"); print("\n", z.groupby(g, observed=True).E.agg(["size", "mean"]).round(4).to_string())
+    dd = d[d.t.isin(EJEMPLOS) & (d.fecha >= "2026-12-28")]
+    print(dd[["fecha", "t", *todas, "ret1", "ret5", "max_ret20", "saltos_20", "rvol1"]].round(3).T.to_string())
 
 
 if __name__ == "__main__":
